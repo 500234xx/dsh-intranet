@@ -81,7 +81,6 @@ interface IntranetPatchRow {
   name?: string
   config?: unknown
   insert?: IntranetPatchRow[]
-  [key: string]: unknown
 }
 
 /** 配置页提交的三项。Key 是 Authorization 头的完整值。 */
@@ -91,8 +90,12 @@ export interface IntranetSetupInput {
   readonly authorization: string
 }
 
-function isRow(value: unknown): value is IntranetPatchRow {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isRow(value: unknown): value is IntranetPatchRow {
+  return isRecord(value)
 }
 
 function packageMarker(name: string): { directory: string; prefix: string } {
@@ -131,7 +134,8 @@ export function stripIntranetRows<T extends IntranetPatchRow>(rows: readonly T[]
     if (row.name !== undefined && INTRANET_REMOVED_PACKAGES.includes(row.name)) continue
     const insert = row.insert === undefined ? undefined : stripIntranetRows(row.insert)
     const config = row.id === 'web' ? { fetchProvider: 'http' } : row.config
-    stripped.push({ ...row, ...insert === undefined ? {} : { insert }, ...row.id === 'web' ? { config } : {} })
+    const next: T = { ...row, ...insert === undefined ? {} : { insert }, ...row.id === 'web' ? { config } : {} }
+    stripped.push(next)
   }
   return stripped
 }
@@ -243,12 +247,12 @@ export function readIntranetProvider(namespaces: readonly { ns?: unknown; value?
   complete: boolean
 } {
   const namespace = namespaces.find(item => item.ns === 'llm-pi-ai')
-  const value = isRow(namespace?.value) ? namespace.value : undefined
-  const providers = isRow(value?.providers) ? value.providers : undefined
-  const provider = isRow(providers?.[INTRANET_PROVIDER_ID]) ? providers[INTRANET_PROVIDER_ID] : undefined
+  const value = isRecord(namespace?.value) ? namespace.value : undefined
+  const providers = isRecord(value?.providers) ? value.providers : undefined
+  const provider = isRecord(providers?.[INTRANET_PROVIDER_ID]) ? providers[INTRANET_PROVIDER_ID] : undefined
   const models = Array.isArray(provider?.models) ? provider.models : []
-  const first = isRow(models[0]) ? models[0] : undefined
-  const headers = isRow(provider?.headers) ? provider.headers : undefined
+  const first = isRecord(models[0]) ? models[0] : undefined
+  const headers = isRecord(provider?.headers) ? provider.headers : undefined
   const model = typeof first?.id === 'string' ? first.id : ''
   const baseURL = typeof provider?.baseURL === 'string' ? provider.baseURL : ''
   const authorization = typeof headers?.Authorization === 'string'
