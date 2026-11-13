@@ -119,6 +119,15 @@ export function intranetPackageExcludeGlobs(): string[] {
 }
 
 /**
+ * 运行时 descriptor 的共享包清单里保留下来的包；被删除的包不再由 `desktop-runtime.json` 声明。
+ * @param names - 清理前 descriptor 记录的共享包名。
+ * @returns 清理后仍应声明、且 `node_modules` 里确实存在的包名。
+ */
+export function intranetKeptSharedPackages(names: readonly string[]): string[] {
+  return names.filter(name => intranetRemovedPackage(`node_modules/${name}`) === undefined)
+}
+
+/**
  * 从已组合的入口或补丁列表里删除内网版不用的行。
  * web 行只保留 http 抓取。受保护插件和不确定清单原样留下。
  * @param rows - 补丁数组或组合后的入口数组。

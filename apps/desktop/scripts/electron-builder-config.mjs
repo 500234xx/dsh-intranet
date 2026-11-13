@@ -1,4 +1,4 @@
-import { intranetPackageExcludeGlobs, scrubIntranetTree } from '../../../packages/boot/app-boot/src/intranet-desktop.ts'
+import { intranetKeptSharedPackages, intranetPackageExcludeGlobs, scrubIntranetTree } from '../../../packages/boot/app-boot/src/intranet-desktop.ts'
 import { readInstallerLocales, renderInstallerStrings } from './installer-locales.mjs'
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { X509Certificate } from 'node:crypto'
@@ -192,6 +192,13 @@ export function createElectronBuilderConfig(
     beforePack: async context => {
       // 安装副本里删掉禁用插件并擦掉公网主机名，源码树不动。
       await scrubIntranetTree(buildPaths.dsh)
+      // 清理改动了运行时树：按清理结果重封 desktop-runtime.json，
+      // 使 descriptor 只声明留下的共享包和擦写后的最终字节。
+      const { readDesktopRuntime, writeDesktopRuntimeAsync } = await import('../lib/types/runtime-tree.js')
+      const runtime = readDesktopRuntime(buildPaths.dsh)
+      await writeDesktopRuntimeAsync(buildPaths.dsh, runtime.release,
+        intranetKeptSharedPackages(runtime.sharedPackages.map(entry => entry.name)),
+        { platform: resolvedPlatform, arch: resolvedArch })
       const office = await officePackageDirectories(buildPaths.dsh, { platform: resolvedPlatform, arch: resolvedArch })
       const patterns = office.map(directory => `**/${relative(buildPaths.dsh, directory).split(sep).join('/')}/**/*`)
       const existing = context.packager.config.asarUnpack ?? []

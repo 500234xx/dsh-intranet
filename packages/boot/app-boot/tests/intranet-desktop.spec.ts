@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { prepareProfilePatches, type ProfileContext } from '../src/index.ts'
 import {
   INTRANET_REMOVED_ENTRY_IDS,
+  INTRANET_REMOVED_PACKAGES,
+  intranetKeptSharedPackages,
   intranetProviderConfig,
   intranetRemovedPackage,
   mergeIntranetProfilePatch,
@@ -41,6 +43,11 @@ describe('intranet desktop composition', () => {
     const inserted = rows[0]?.insert ?? []
     expect(inserted.map(row => row.id)).toEqual(['plugin-manager', 'session-title-llm', 'web'])
     expect(inserted.find(row => row.id === 'web')?.config).toEqual({ fetchProvider: 'http' })
+  })
+
+  it('keeps only surviving packages in the runtime descriptor shared package list', () => {
+    expect(intranetKeptSharedPackages(['@deepseek-ai/dsh', ...INTRANET_REMOVED_PACKAGES]))
+      .toEqual(['@deepseek-ai/dsh'])
   })
 
   it('rewrites the shipped bundle patches without forbidden hosts or removed entries', () => {
