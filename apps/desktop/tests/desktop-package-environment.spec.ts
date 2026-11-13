@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { loadDesktopPackageEnvironment, localMacOSPackageEnvironment, validateDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
+import { loadDesktopPackageEnvironment, localMacOSPackageEnvironment, localWindowsPackageEnvironment, validateDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
 import { resolveWindowsPackageSettings } from '../scripts/windows-package-settings.mjs'
 
 const WINDOWS = { platform: 'win32', arch: 'x64' } as const
@@ -119,6 +119,27 @@ describe('Desktop local packaging configuration', () => {
     expect(() => { validateDesktopPackageEnvironment(local, MACOS, { unsigned: true }) }).not.toThrow()
     expect(parent.DSH_DESKTOP_UNSIGNED).toBe('0')
     expect(parent.DSH_DESKTOP_APP_ID).toBe('com.example.release')
+  })
+
+  it('selects Windows local defaults without a settings file and skips the update policy for unsigned builds', () => {
+    const parent = {
+      PATH: 'build-tools', DSH_DESKTOP_APP_ID: 'com.example.release',
+      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+      DSH_DESKTOP_WINDOWS_CER_FILE: 'release.cer', DSH_DESKTOP_WINDOWS_SIGNTOOL: 'signtool.exe',
+      DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL: '1', DSH_DESKTOP_WINDOWS_PACK_CONCURRENCY: '8',
+    }
+    const local = localWindowsPackageEnvironment(parent)
+    expect(local).toEqual({
+      PATH: parent.PATH,
+      DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL: '1', DSH_DESKTOP_WINDOWS_PACK_CONCURRENCY: '8',
+      DSH_DESKTOP_APP_ID: 'com.deepseek.harness', DSH_DESKTOP_UNSIGNED: '1',
+    })
+    expect(resolveWindowsPackageSettings(local)).toEqual({ signatureCacheConcurrency: 4, packConcurrency: 8, compressionLevel: 1 })
+    expect(() => { validateDesktopPackageEnvironment(local, WINDOWS, { unsigned: true }) }).not.toThrow()
+    expect(parent.DSH_DESKTOP_APP_ID).toBe('com.example.release')
+    expect(() => { validateDesktopPackageEnvironment({ DSH_DESKTOP_APP_ID: 'com.deepseek.harness' }, WINDOWS, { unsigned: true }) }).not.toThrow()
+    expect(() => { validateDesktopPackageEnvironment({ DSH_DESKTOP_APP_ID: 'com.deepseek.harness' }, WINDOWS) })
+      .toThrow('desktop package: DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN requires an HTTPS origin')
   })
 
   it('takes cache concurrency from the Windows file and defaults to four without ambient overrides', async () => {

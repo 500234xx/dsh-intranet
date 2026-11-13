@@ -23,8 +23,11 @@
 | `apps/desktop/src/update-coordinator.ts` | 默认更新器不加载 `electron-updater`，也不访问更新服务器 |
 | `apps/desktop/package.json` | `electron-updater` 改为开发依赖，不进安装包 |
 | `apps/desktop-host/package.json` | `dsh-deepseek-account` 改为开发依赖，不进 Host 运行时 |
-| `apps/desktop/scripts/electron-builder-config.mjs` | 打包前清理安装副本，并排除禁用包 |
+| `apps/desktop/scripts/electron-builder-config.mjs` | 打包前清理安装副本，并排除禁用包；unsigned 安装包不再嵌入强制更新策略 |
+| `apps/desktop/scripts/desktop-package-environment.mjs`、`desktop-package-environment.d.mts` | 新增 `localWindowsPackageEnvironment`：unsigned Windows 打包用本地默认环境，不读 `.env.windows`；unsigned 打包一律不解析强制更新策略 |
+| `apps/desktop/scripts/package-target.ts` | `--unsigned` 时两个平台都走本地默认环境 |
 | `apps/desktop/tests/intranet-authorization.spec.ts` | 本地模拟服务断言 Authorization 原样发出 |
+| `apps/desktop/tests/desktop-package-environment.spec.ts`、`installer-packaging.spec.ts` | Windows 本地默认环境、unsigned 免 policy、安装包元数据不含策略 |
 | `apps/desktop/tests/welcome-*.spec.ts`、`welcome-flow.e2e.ts`、`welcome-renderer.client.spec.tsx`、`main-startup.spec.ts` | 跟上配置页和菜单 |
 | `.github/workflows/intranet-windows-installer.yml` | 未签名 Windows 安装包 |
 | `.github/workflows/` 里原先会在 PR 或 master 上自动跑的上游工作流 | 增加路径过滤，只有出现 `.github/run-upstream-ci` 时才跑 |
@@ -72,6 +75,6 @@ pnpm install
 pnpm --dir apps/desktop run package:win:x64:unsigned
 ```
 
-产物在 `apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`，文件名带 `-unsigned`。没有代码签名。
+产物在 `apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`，文件名带 `-unsigned`。没有代码签名。unsigned 打包不读 `.env.windows`，用标准 appId `com.deepseek.harness`，不嵌入更新策略；压缩等公开参数可直接用环境变量（如 `DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL=1`）调整。
 
 CI：`.github/workflows/intranet-windows-installer.yml` 在推送到 `cursor/intranet-desktop-v1-98bf` 时，以及手动 `workflow_dispatch` 时，用 `windows-latest` 构建同一条未签名命令，并把 exe 上传为 artifact `dsh-intranet-windows-unsigned`。
