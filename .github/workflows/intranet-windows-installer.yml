@@ -45,3 +45,5 @@ jobs:
           path: apps/desktop/.desktop-build/**/*-unsigned.exe
           if-no-files-found: error
           retention-days: 14
+          # 产物在点开头的 .desktop-build 目录里，默认会被隐藏文件过滤跳过。
+          include-hidden-files: true
