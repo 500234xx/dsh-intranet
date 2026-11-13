@@ -1,5 +1,4 @@
-import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
-/** Native welcome window and its presentation-only renderer. */
+/** 内网配置窗口。渲染进程只负责三项输入。 */
 
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,7 +15,7 @@ import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
 export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopLocale): BrowserWindowConstructorOptions {
   return {
     width: 600,
-    height: 700,
+    height: 760,
     useContentSize: true,
     center: true,
     resizable: false,
@@ -64,10 +63,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
   const disposeHandlers = (): void => {
     if (!active) return
     active = false
-    for (const channel of [
-      WELCOME_IPC.analyticsEnabled, WELCOME_IPC.analytics, WELCOME_IPC.takeNotice, WELCOME_IPC.saveApiKey,
-      WELCOME_IPC.skip, WELCOME_IPC.start, WELCOME_IPC.cancel, WELCOME_IPC.copyLink,
-    ]) {
+    for (const channel of [WELCOME_IPC.readSetup, WELCOME_IPC.saveSetup]) {
       ipcMain.removeHandler(channel)
     }
     disposeActiveHandlers = undefined
@@ -78,40 +74,18 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
       throw new Error('desktop welcome: rejected action from an unowned frame')
     }
   }
-  ipcMain.handle(WELCOME_IPC.analyticsEnabled, (event) => {
+  ipcMain.handle(WELCOME_IPC.readSetup, (event) => {
     assertSender(event)
-    return operations.analyticsEnabled()
+    return operations.readSetup()
   })
-  ipcMain.handle(WELCOME_IPC.analytics, async (event, eventName: unknown, attributes: unknown) => {
+  ipcMain.handle(WELCOME_IPC.saveSetup, async (event, value: unknown) => {
     assertSender(event)
-    if (typeof attributes !== 'object' || attributes === null || Array.isArray(attributes)) throw new Error('desktop welcome: invalid analytics attributes')
-    if (eventName === 'auth_page_click' && 'button_name' in attributes && Object.keys(attributes).length === 1
-      && (attributes.button_name === 'sign_in' || attributes.button_name === 'api-key')) {
-      await operations.analytics?.(eventName, { button_name: attributes.button_name })
-    } else if ((eventName === 'auth_page_view' || eventName === 'api_key_save_click') && Object.keys(attributes).length === 0) {
-      await operations.analytics?.(eventName, {})
-    } else throw new Error('desktop welcome: invalid analytics event')
-  })
-  ipcMain.handle(WELCOME_IPC.takeNotice, async (event) => { assertSender(event); return operations.takeNotice() })
-  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event, value: unknown) => {
-    assertSender(event)
-    if (typeof value !== 'string' || !/^[\x21-\x7e]+$/.test(value)) return { ok: false }
-    return operations.saveApiKey(value)
-  })
-  ipcMain.handle(WELCOME_IPC.skip, async (event) => {
-    assertSender(event)
-    await operations.skip()
-  })
-  ipcMain.handle(WELCOME_IPC.start, async (event) => { assertSender(event); return operations.startSignIn() })
-  ipcMain.handle(WELCOME_IPC.cancel, async (event, id: unknown) => {
-    assertSender(event)
-    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
-    return operations.cancelSignIn(id as SignInAttemptId)
-  })
-  ipcMain.handle(WELCOME_IPC.copyLink, async (event, id: unknown) => {
-    assertSender(event)
-    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
-    return operations.copySignInLink(id as SignInAttemptId)
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return { ok: false, reason: 'required' }
+    const input = value as Record<string, unknown>
+    if (typeof input.model !== 'string' || typeof input.baseURL !== 'string' || typeof input.authorization !== 'string') {
+      return { ok: false, reason: 'required' }
+    }
+    return operations.saveSetup({ model: input.model, baseURL: input.baseURL, authorization: input.authorization })
   })
   window.once('closed', disposeHandlers)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -123,10 +97,8 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     if (!window.isDestroyed()) window.destroy()
     throw error
   }
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Another window can replace ownership during loadFile.
   if (active && !window.isDestroyed()) {
     window.show()
-    void operations.analytics?.('auth_page_view', {})
   }
   return window
 }

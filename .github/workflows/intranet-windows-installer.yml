@@ -1,0 +1,47 @@
+# 在 GitHub 托管的 Windows runner 上构建未签名的内网桌面安装包，并上传为 artifact。
+# 不签名、不发布、不使用更新或遥测密钥。
+name: Intranet Windows installer
+
+on:
+  push:
+    branches:
+      - cursor/intranet-desktop-v1-98bf
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intranet-windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Unsigned Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build unsigned installer
+        env:
+          DSH_DESKTOP_UNSIGNED: '1'
+          DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL: '1'
+          DSH_TELEMETRY_DISABLED: '1'
+        run: pnpm --dir apps/desktop run package:win:x64:unsigned
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-intranet-windows-unsigned
+          path: apps/desktop/.desktop-build/**/*-unsigned.exe
+          if-no-files-found: error
+          retention-days: 14

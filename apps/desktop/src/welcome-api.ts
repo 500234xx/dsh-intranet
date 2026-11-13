@@ -1,75 +1,45 @@
-/** Operations available to the isolated native welcome renderer. */
+/** 内网配置页暴露给独立渲染进程的操作。 */
 
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/types'
 import type { DesktopLocale } from './locale.ts'
+import type { IntranetSetupInput } from '@deepseek-ai/dsh-app-boot/src/intranet-desktop.ts'
 
-/** Private native welcome channels, installed only while its window exists. */
+/** 配置页存在期间才注册的私有通道。 */
 export const WELCOME_IPC = {
-  saveApiKey: 'dsh-welcome:save-api-key',
-  analytics: 'dsh-welcome:analytics',
-  analyticsEnabled: 'dsh-welcome:analytics-enabled',
-  skip: 'dsh-welcome:skip',
-  start: 'dsh-welcome:start',
-  cancel: 'dsh-welcome:cancel',
-  copyLink: 'dsh-welcome:copy-link',
-  state: 'dsh-welcome:state',
+  saveSetup: 'dsh-welcome:save-setup',
+  readSetup: 'dsh-welcome:read-setup',
   takeNotice: 'dsh-welcome:take-notice',
 } as const
 
-/** Credential writes return a safe outcome without exposing Host diagnostics. */
-export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false }
+/** 写入结果不带 Host 诊断，避免把 Key 带回界面。 */
+export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false; readonly reason?: 'required' | 'base-url' | 'failed' }
 
-/** One-time notification retained by the main process until Welcome receives it. */
-export type WelcomeNotice = 'session-expired'
+/** 配置页打开时可以预填的三项。Key 只在本机窗口里出现。 */
+export interface IntranetSetupDraft {
+  readonly model: string
+  readonly baseURL: string
+  readonly authorization: string
+}
 
-type WelcomeEventName = 'auth_page_view' | 'auth_page_click' | 'api_key_save_click'
-
-/** Host-owned operations used by the welcome window. */
+/** 主进程提供给配置页的操作。 */
 export interface WelcomeOperations {
-  /** @param eventName - allowed welcome event. @param attributes - approved fields without credentials. */
-  analytics?<K extends WelcomeEventName>(eventName: K, attributes: ProductEventMap[K]): Promise<void>
-  /** @returns the Host's current effective collection policy. */
-  analyticsEnabled(): Promise<boolean>
-  /** @returns the pending notification, clearing it before another renderer can receive it. */
-  takeNotice(): Promise<WelcomeNotice | undefined>
-  /** @returns account state after starting a login attempt. */
-  startSignIn(): Promise<AccountView>
-  /** @param id - attempt to cancel. @returns the settled state. */
-  cancelSignIn(id: SignInAttemptId): Promise<AccountView>
-  /** @param id - current waiting attempt whose authorization URL is copied to the system clipboard. */
-  copySignInLink(id: SignInAttemptId): Promise<void>
-
+  /** @returns 已保存的三项；模型名为空时由页面预填默认值。 */
+  readSetup(): Promise<IntranetSetupDraft>
   /**
-   * Store the official provider's key before entering the workspace.
-   * @param value - validated, trimmed API key.
-   * @returns whether the write completed, without private error details.
+   * 写入 intranet provider 并进入主界面。
+   * @param input - 模型名、API 地址、Authorization 完整值。
+   * @returns 是否写入成功。
    */
-  saveApiKey(value: string): Promise<WelcomeSaveResult>
-  /**
-   * Enter the workspace without writing an onboarding-completion setting.
-   * @returns completion after the workspace opens.
-   */
-  skip(): Promise<void>
+  saveSetup(input: IntranetSetupInput): Promise<WelcomeSaveResult>
 }
 
-/** The renderer receives localized copy, login operations, and safe account snapshots. */
-export type WelcomeApi = DesktopLocale & WelcomeOperations & {
-  /** @param listener - safe account snapshot recipient. @returns subscription disposer. */
-  onAccountState(listener: (state: AccountView) => void): () => void
-}
-
-/** Authentication facts supplied at cold start or after a completed sign-out. */
-export interface WelcomeAuthentication {
-  readonly loggedIn: boolean
-  readonly hasApiKey: boolean
-}
+/** 渲染进程看到的配置页 API。 */
+export type WelcomeApi = DesktopLocale & WelcomeOperations
 
 /**
- * Decide whether a startup or sign-out requires the welcome entry.
- * @param authentication - current account and independently stored API-key facts.
- * @returns true only when neither authentication route is configured.
+ * 内网 provider 没配齐时显示配置页。不再看 DeepSeek 登录或 apiKeyEnv。
+ * @param authentication - `hasApiKey` 表示模型名、地址、Key 都已写入。
+ * @returns 三者任一为空时为 true。
  */
-export function needsWelcome(authentication: WelcomeAuthentication): boolean {
-  return !authentication.loggedIn && !authentication.hasApiKey
+export function needsWelcome(authentication: { readonly hasApiKey?: boolean }): boolean {
+  return authentication.hasApiKey !== true
 }

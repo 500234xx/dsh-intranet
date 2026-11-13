@@ -23,6 +23,7 @@ import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { initProfile, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
+import { mergeIntranetProfilePatch } from '@deepseek-ai/dsh-app-boot/src/intranet-desktop.ts'
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
@@ -170,6 +171,11 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
 }
 
 /** Create the first external plugin profile without running a package manager. */
+/** 创建 desktop profile，并补上内网版固定补丁（已有行不覆盖）。 */
 export function createPluginProfile(projectDir: string): void {
   initProfile(projectDir, WEB_PROFILE.bundles)
+  const patchPath = join(projectDir, 'cordis.patch.yml')
+  const current = readFileSync(patchPath, 'utf8')
+  const next = mergeIntranetProfilePatch(current)
+  if (next !== current) writeFileSync(patchPath, next, { mode: 0o600 })
 }

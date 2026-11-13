@@ -1,18 +1,31 @@
 /** User-authorized downloads and separate installation of one version-bound Desktop release. */
 
+import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import electronUpdater, { type AppUpdater, type ProgressInfo, type UpdateInfo, type UpdateCheckResult } from 'electron-updater'
+import type { AppUpdater, ProgressInfo, UpdateInfo, UpdateCheckResult } from 'electron-updater'
 import { gt, valid } from 'semver'
 import type { DesktopUpdateState } from './ipc.ts'
-import { DesktopUpdateHttpExecutor } from './updates/electron-updater/http-executor.ts'
 import { DesktopUpdatePreparationError, downloadFailureDetails } from './update-error.ts'
 import type { DesktopUpdateChannel } from './update-channel.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
 import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
 
-const { autoUpdater } = electronUpdater
+/** 内网版默认更新器：不访问更新服务器，也不加载 electron-updater。 */
+function intranetUpdater(): AppUpdater {
+  const emitter = new EventEmitter()
+  return Object.assign(emitter, {
+    autoDownload: false,
+    autoInstallOnAppQuit: false,
+    channel: 'nightly',
+    allowDowngrade: false,
+    allowPrerelease: true,
+    checkForUpdates: () => Promise.reject(new Error('desktop update: intranet builds do not check for updates')),
+    downloadUpdate: () => Promise.reject(new Error('desktop update: intranet builds do not download updates')),
+    quitAndInstall: () => { throw new Error('desktop update: intranet builds do not install updates') },
+  }) as unknown as AppUpdater
+}
 
 /** Owns one updater target until its download and installation settle. */
 export class DesktopUpdateCoordinator {
@@ -60,22 +73,13 @@ export class DesktopUpdateCoordinator {
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
     private readonly beforeRestart: () => Promise<boolean>,
-    private readonly updater: AppUpdater = autoUpdater,
+    private readonly updater: AppUpdater = intranetUpdater(),
     private readonly enabled: () => boolean = () => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')),
     private readonly currentVersion: () => string = () => app.getVersion(),
     private readonly downloadResult?: (success: boolean, reason?: string) => void,
     private channel: DesktopUpdateChannel = 'nightly',
     private readonly discard: (updater: AppUpdater) => Promise<void> = discardDesktopUpdate,
   ) {
-    if (updater === autoUpdater) {
-      // electron-updater omits this internal transport property from its public declarations.
-      // Real-Electron qualification exercises the pinned dependency integration.
-      const transportOwner = updater as AppUpdater & { httpExecutor: DesktopUpdateHttpExecutor }
-      transportOwner.httpExecutor = new DesktopUpdateHttpExecutor(
-        Number(process.env.DSH_DESKTOP_UPDATE_HTTP_IDLE_TIMEOUT_MS ?? 60_000),
-        (authInfo, callback) => { updater.emit('login', authInfo, callback) },
-      )
-    }
     this.updater.autoDownload = false
     this.updater.autoInstallOnAppQuit = false
     selectUpdateChannel(this.updater, channel)

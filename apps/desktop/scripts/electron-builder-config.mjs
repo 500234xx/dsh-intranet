@@ -1,3 +1,4 @@
+import { intranetPackageExcludeGlobs, scrubIntranetTree } from '../../../packages/boot/app-boot/src/intranet-desktop.ts'
 import { readInstallerLocales, renderInstallerStrings } from './installer-locales.mjs'
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { X509Certificate } from 'node:crypto'
@@ -140,6 +141,7 @@ export function createElectronBuilderConfig(
       return true
     },
     files: [
+      ...intranetPackageExcludeGlobs().map(pattern => `!${pattern}`),
       'lib/main.js',
       'lib/operation-report-worker.js',
       'lib/welcome/**/*',
@@ -188,6 +190,8 @@ export function createElectronBuilderConfig(
       writeUpdateInfo: false,
     },
     beforePack: async context => {
+      // 安装副本里删掉禁用插件并擦掉公网主机名，源码树不动。
+      await scrubIntranetTree(buildPaths.dsh)
       const office = await officePackageDirectories(buildPaths.dsh, { platform: resolvedPlatform, arch: resolvedArch })
       const patterns = office.map(directory => `**/${relative(buildPaths.dsh, directory).split(sep).join('/')}/**/*`)
       const existing = context.packager.config.asarUnpack ?? []

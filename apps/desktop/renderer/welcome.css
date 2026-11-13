@@ -262,6 +262,29 @@ body {
   letter-spacing: 0.02em;
 }
 
+.intranet-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.intranet-fields .key-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  gap: 6px;
+}
+
+#intranet-key-hint {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .key-field {
   position: relative;
   width: 100%;

@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+    # 内网分支不自动跑上游全量 CI。需要时往仓库加入 .github/run-upstream-ci 再开 PR。
+    paths:
+      - '.github/run-upstream-ci'
 permissions:
   contents: read
 
