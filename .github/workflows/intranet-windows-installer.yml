@@ -32,12 +32,31 @@ jobs:
           node-version: '24'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Test intranet behavior
+        run: >-
+          pnpm exec vitest run
+          packages/boot/app-boot/tests/intranet-desktop.spec.ts
+          packages/client/ui-settings-models/tests/provider-form.client.spec.tsx
+          apps/desktop/tests/intranet-artifact.spec.ts
+          apps/desktop/tests/intranet-authorization.spec.ts
+          apps/desktop/tests/welcome-host.spec.ts
+          apps/desktop/tests/welcome-renderer.client.spec.tsx
+          apps/desktop/tests/welcome-startup.spec.ts
+          apps/desktop/tests/main-startup.spec.ts
+          apps/desktop/tests/update-coordinator.spec.ts
       - name: Build unsigned installer
         env:
           DSH_DESKTOP_UNSIGNED: '1'
           DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL: '1'
           DSH_TELEMETRY_DISABLED: '1'
         run: pnpm --dir apps/desktop run package:win:x64:unsigned
+      - name: Upload artifact verification
+        uses: actions/upload-artifact@v4
+        with:
+          name: intranet-verification
+          path: apps/desktop/.desktop-build/**/resources/intranet-verification.json
+          if-no-files-found: error
+          include-hidden-files: true
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:

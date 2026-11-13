@@ -12,8 +12,13 @@ import type { DesktopUpdateChannel } from './update-channel.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
 import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
 
+/** Updater operations owned by the Desktop coordinator. */
+type DesktopUpdater = EventEmitter & Pick<AppUpdater,
+  'autoDownload' | 'autoInstallOnAppQuit' | 'channel' | 'allowDowngrade' | 'allowPrerelease'
+  | 'checkForUpdates' | 'downloadUpdate' | 'quitAndInstall'>
+
 /** 内网版默认更新器：不访问更新服务器，也不加载 electron-updater。 */
-function intranetUpdater(): AppUpdater {
+function intranetUpdater(): DesktopUpdater {
   const emitter = new EventEmitter()
   return Object.assign(emitter, {
     autoDownload: false,
@@ -24,7 +29,7 @@ function intranetUpdater(): AppUpdater {
     checkForUpdates: () => Promise.reject(new Error('desktop update: intranet builds do not check for updates')),
     downloadUpdate: () => Promise.reject(new Error('desktop update: intranet builds do not download updates')),
     quitAndInstall: () => { throw new Error('desktop update: intranet builds do not install updates') },
-  }) as unknown as AppUpdater
+  })
 }
 
 /** Owns one updater target until its download and installation settle. */
@@ -73,12 +78,12 @@ export class DesktopUpdateCoordinator {
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
     private readonly beforeRestart: () => Promise<boolean>,
-    private readonly updater: AppUpdater = intranetUpdater(),
+    private readonly updater: DesktopUpdater = intranetUpdater(),
     private readonly enabled: () => boolean = () => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')),
     private readonly currentVersion: () => string = () => app.getVersion(),
     private readonly downloadResult?: (success: boolean, reason?: string) => void,
     private channel: DesktopUpdateChannel = 'nightly',
-    private readonly discard: (updater: AppUpdater) => Promise<void> = discardDesktopUpdate,
+    private readonly discard: (updater: DesktopUpdater) => Promise<void> = discardDesktopUpdate,
   ) {
     this.updater.autoDownload = false
     this.updater.autoInstallOnAppQuit = false

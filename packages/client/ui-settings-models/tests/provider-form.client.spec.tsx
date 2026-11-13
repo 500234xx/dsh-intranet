@@ -30,6 +30,7 @@ const PiAiConfig = Schema.object({
   providers: Schema.dict(Schema.object({
     apiKey: Schema.string().role('secret'),
     apiKeyEnv: Schema.string().role('credential-ref'),
+    headers: Schema.dict(Schema.string()),
     displayName: Schema.string(),
     api: Schema.union(PROTOCOLS),
     baseURL: Schema.string(),
@@ -1884,5 +1885,79 @@ describe('API key field', () => {
     await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
     await waitFor(() => { expect(load).toHaveBeenCalledOnce() })
     expect(screen.queryByRole('textbox', { name: en.customRoute })).toBeNull()
+  })
+})
+
+
+describe('intranet Authorization editing', () => {
+  it.each(['Bearer replacement', 'replacement'])('stores %s as the complete header without creating an API key reference', async (authorization) => {
+    const { mutate, set } = await mountSection({
+      providers: { intranet: {
+        api: 'openai-completions', baseURL: 'http://127.0.0.1:9/llm',
+        headers: { Authorization: 'Bearer fixture', 'X-Gateway': 'keep' },
+        models: [{ id: 'qwen38-27b', contextWindow: 200000, maxTokens: 100000 }],
+      } },
+      declaredRoutes: ['intranet'],
+    })
+    openEditor('intranet')
+    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: authorization } })
+    fireEvent.click(buttonNamed(en.apply))
+    await waitFor(() => expect(mutate).toHaveBeenCalled())
+    expect(firstMutate(mutate).ops).toEqual([
+      { op: 'set', path: ['providers', 'intranet', 'headers', 'Authorization'], value: authorization },
+    ])
+    expect(set).not.toHaveBeenCalled()
+  })
+
+  it('preserves the saved header when only the endpoint changes', async () => {
+    const { mutate, set } = await mountSection({
+      providers: { intranet: {
+        api: 'openai-completions', baseURL: 'http://127.0.0.1:9/llm',
+        headers: { Authorization: 'fixture' }, models: [{ id: 'qwen38-27b' }],
+      } }, declaredRoutes: ['intranet'],
+    })
+    openEditor('intranet')
+    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'http://127.0.0.1:8/llm' } })
+    fireEvent.click(buttonNamed(en.apply))
+    await waitFor(() => expect(mutate).toHaveBeenCalled())
+    expect(firstMutate(mutate).ops).toEqual([
+      { op: 'set', path: ['providers', 'intranet', 'baseURL'], value: 'http://127.0.0.1:8/llm' },
+    ])
+    expect(set).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('intranet header replacement recovery', () => {
+  it('removes a legacy API key reference and duplicate header casing on replacement', async () => {
+    const { mutate, set } = await mountSection({
+      providers: { intranet: {
+        api: 'openai-completions', apiKeyEnv: 'INTRANET_API_KEY',
+        headers: { authorization: 'old-fixture' }, models: [{ id: 'qwen38-27b' }],
+      } }, declaredRoutes: ['intranet'],
+    })
+    openEditor('intranet')
+    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'Bearer replacement' } })
+    fireEvent.click(buttonNamed(en.apply))
+    await waitFor(() => expect(mutate).toHaveBeenCalled())
+    expect(firstMutate(mutate).ops).toEqual(expect.arrayContaining([
+      { op: 'set', path: ['providers', 'intranet', 'headers', 'Authorization'], value: 'Bearer replacement' },
+      { op: 'unset', path: ['providers', 'intranet', 'headers', 'authorization'] },
+      { op: 'unset', path: ['providers', 'intranet', 'apiKeyEnv'] },
+    ]))
+    expect(set).not.toHaveBeenCalled()
+  })
+
+  it('does not send unsaved Authorization text as an API key during model discovery', async () => {
+    const { discover } = await mountSection({
+      providers: { intranet: {
+        api: 'openai-completions', baseURL: 'http://127.0.0.1:9/llm',
+        headers: { Authorization: 'fixture' }, models: [{ id: 'qwen38-27b' }],
+      } }, declaredRoutes: ['intranet'],
+    })
+    openEditor('intranet')
+    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'Bearer replacement' } })
+    expect(screen.getByTitle(en.intranetSaveBeforeProbe).hasAttribute('disabled')).toBe(true)
+    expect(discover).not.toHaveBeenCalled()
   })
 })

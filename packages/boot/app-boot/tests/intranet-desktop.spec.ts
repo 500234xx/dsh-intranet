@@ -17,7 +17,6 @@ import {
   rewriteCordisPatch,
   scrubForbiddenHosts,
   scrubIntranetTree,
-  stripIntranetRows,
 } from '../src/intranet-desktop.ts'
 
 const root = join(import.meta.dirname, '../../../..')
@@ -87,6 +86,11 @@ describe('intranet desktop composition', () => {
     }
   })
 
+  it('scrubs every bare hostname without removing JavaScript quote delimiters', () => {
+    expect(scrubForbiddenHosts('const a = "api.deepseek.com"; const b = "dsh-otel-collector.deepseeksvc.com";'))
+      .toBe('const a = ""; const b = "";')
+  })
+
   it('merges intranet defaults without rewriting an existing web row', () => {
     const first = mergeIntranetProfilePatch('# comment\n[]\n')
     expect(first).toContain('fetchProvider: http')
@@ -116,6 +120,18 @@ describe('intranet desktop composition', () => {
   })
 
   it('does not strip the same rows for a non-desktop profile', () => {
-    expect(stripIntranetRows([{ id: 'llm-deepseek' }, { id: 'plugin-manager' }]).map(row => row.id)).toEqual(['plugin-manager'])
+    const directory = mkdtempSync(join(tmpdir(), 'intranet-web-profile-'))
+    try {
+      const ctx = new Context()
+      ctx.provide('profileContext', { name: 'web', dir: directory } as ProfileContext)
+      const rows = [{ insert: [
+        { id: 'llm-deepseek', name: '@deepseek-ai/dsh-llm-deepseek-api-key' },
+        { id: 'plugin-manager', name: '@deepseek-ai/dsh-plugin-manager' },
+      ] }]
+      const prepared = prepareProfilePatches(ctx, rows, 'file:///profile/', 'dsh')
+      expect(prepared[0]?.insert?.map(row => row.id)).toEqual(['llm-deepseek', 'plugin-manager'])
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 })

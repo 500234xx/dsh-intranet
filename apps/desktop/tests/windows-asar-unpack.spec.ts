@@ -25,7 +25,9 @@ vi.mock('../scripts/windows-runtime-signature.mjs', async importOriginal => ({
   signWindowsCode: async () => {},
 }))
 // Vite's root-relative IDs also resolve mocked build outputs on a clean checkout.
-vi.mock('/apps/desktop/lib/types/runtime-tree.js', () => ({ verifyDesktopRuntime: async () => {} }))
+vi.mock('/apps/desktop/lib/types/runtime-tree.js', async () => ({
+  ...await import('../src/runtime-tree.ts'), verifyDesktopRuntime: async () => {},
+}))
 vi.mock('/apps/desktop/lib/types/mandatory-update-policy.js', async () => import('../src/mandatory-update-policy.ts'))
 vi.mock('node:crypto', async importOriginal => ({
   ...await importOriginal<typeof import('node:crypto')>(),
@@ -72,6 +74,11 @@ async function fixture(external: boolean) {
     await mkdir(dirname(file), { recursive: true })
     await writeFile(file, pe)
   }
+  for (const name of ['@deepseek-ai/dsh', '@deepseek-ai/dsh-desktop-host']) {
+    await mkdir(join(source, 'node_modules', name), { recursive: true })
+    await writeFile(join(source, 'node_modules', name, 'package.json'), JSON.stringify({ name, version: '1.0.0' }))
+  }
+  await writeFile(join(source, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version: '1.0.0' }))
   await writeFile(join(source, 'node_modules', 'foo', 'companion.json'), '{}')
   await writeFile(join(source, 'node_modules', 'foo', '$xarchy.binary'), 'neighbor')
   for (const [name, manifest] of [
@@ -229,6 +236,7 @@ it.each([true, false])('validates the real builder hook for unsigned=%s', async 
   }, 'win32', 'x64', input.source)
   // Qualification replaces files after creating the base configuration; builder owns a separate config object.
   input.config.asarUnpack = [...config.asarUnpack]
+  await seal(input)
   await config.beforePack(input.context)
   await packageFixture(input)
   await config.afterPack(input.context)
@@ -277,6 +285,7 @@ it.each([false, true])('keeps the complete Office engine outside ASAR with exter
   await writeFile(wasm, '{}')
   const config = unsignedWindowsConfig('com.example.office', input.source)
   input.config.asarUnpack = [...config.asarUnpack]
+  await seal(input)
   await config.beforePack(input.context)
   await packageFixture(input)
   const archive = await readAsar(join(input.resources, 'app.asar'))
@@ -296,7 +305,7 @@ async function seal(input: Awaited<ReturnType<typeof fixture>>): Promise<Desktop
     release: { schemaVersion: 1, version: '1.0.0', hostProtocolVersion: DESKTOP_HOST_PROTOCOL_VERSION,
       nodeVersion: process.versions.node, pnpmVersion: '11.7.0' },
     platform: process.platform, arch: process.arch,
-    sharedPackages: [{ name: 'foo', version: '1.0.0', path: 'node_modules/foo' }],
+    sharedPackages: ['@deepseek-ai/dsh', '@deepseek-ai/dsh-desktop-host'].map(name => ({ name, version: '1.0.0', path: `node_modules/${name}` })),
     files: inventoryDesktopRuntime(input.source),
   }
   await writeFile(join(input.source, 'desktop-runtime.json'), `${JSON.stringify(descriptor, undefined, 2)}\n`)

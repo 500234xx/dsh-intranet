@@ -1,4 +1,5 @@
 import { intranetKeptSharedPackages, intranetPackageExcludeGlobs, scrubIntranetTree } from '../../../packages/boot/app-boot/src/intranet-desktop.ts'
+import { verifyIntranetArtifact } from './intranet-artifact.mjs'
 import { readInstallerLocales, renderInstallerStrings } from './installer-locales.mjs'
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { X509Certificate } from 'node:crypto'
@@ -223,6 +224,7 @@ export function createElectronBuilderConfig(
       // release, and a rewritten one for installed-update qualification.
       await verifyDesktopRuntime(buildPaths.dsh,
         preparedRuntimeVersion ?? productVersion, { platform: resolvedPlatform, arch: resolvedArch })
+      await verifyIntranetArtifact(resourcesDir)
       // Unsigned Windows builds skip electron-builder's afterSign hook.
       if (packagesWindows && unsigned) await verifyWindowsAsarUnpack(buildPaths.dsh, resourcesDir, windowsCode)
     },

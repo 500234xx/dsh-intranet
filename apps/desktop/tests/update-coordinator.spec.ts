@@ -47,7 +47,7 @@ describe('desktop release metadata', () => {
 const coordinators: InstanceType<typeof DesktopUpdateCoordinator>[] = []
 afterEach(() => { for (const item of coordinators.splice(0)) item.dispose() })
 
-function fixture(channel: 'nightly' | 'stable' = 'nightly', version = '1.1.0-alpha.1', discard?: (updater: AppUpdater) => Promise<void>) {
+function fixture(channel: 'nightly' | 'stable' = 'nightly', version = '1.1.0-alpha.1', discard?: ConstructorParameters<typeof DesktopUpdateCoordinator>[7]) {
   const events = new EventEmitter()
   const checkForUpdates = vi.fn(async () => ({
     isUpdateAvailable: true,
@@ -448,4 +448,14 @@ it('does not diagnose a filesystem cause from error wording alone', async () => 
   await f.coordinator.check()
   f.downloadUpdate.mockRejectedValueOnce(new Error('ENOSPC or EACCES in a remote response'))
   expect((await f.coordinator.download('1.1.0-rc.2')).downloadFailure).toBeUndefined()
+})
+
+
+it('keeps the default intranet updater offline even when a check is requested', async () => {
+  const coordinator = new DesktopUpdateCoordinator(state => state, async () => true,
+    undefined, () => true, () => '0.2.2')
+  coordinators.push(coordinator)
+  expect(await coordinator.check()).toMatchObject({
+    phase: 'error', message: 'desktop update: intranet builds do not check for updates',
+  })
 })

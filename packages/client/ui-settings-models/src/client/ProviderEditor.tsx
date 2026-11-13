@@ -221,6 +221,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const fallback = schema.getPath(namespace.value, settingsPath)
   const disabled = props.readOnly || busy
   const layout = layoutOf(namespace.ns)
+  const intranet = layout === 'pi-ai' && props.provider === 'intranet'
   const keyRef = refFor(schema, namespace, settingsPath, props.provider)
   // The same schema read the create card makes, so the choices offered here
   // and there cannot drift apart: both come from the adapter's own `Config`.
@@ -279,7 +280,11 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const retryFailure = retryNode === undefined || retryDefaults === undefined || props.credentialOnly === true
     ? undefined
     : retryPolicyFailure(schema, retryNode, schema.getPath(draft, ['retryPolicy']), retryDefaults, t)
-  const keyFailure = apiKeyFailure(keyText)
+  // The intranet Key is a complete HTTP header value, including an optional Bearer prefix.
+  const keyFailure = intranet
+    ? keyText.length === 0 ? undefined : keyText.trim().length === 0 ? 'keyBlank' as const
+      : /[^\x20-\x7e]/u.test(keyText) ? 'keyIllegalCharacters' as const : undefined
+    : apiKeyFailure(keyText)
   // What a probe or a write must carry: the typed key with paste whitespace
   // removed. A blank field yields an empty string, which both call sites read
   // as "no key supplied" rather than as a key — that is how a card whose
@@ -303,7 +308,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     provider: props.provider,
     ...probeBaseURL === undefined ? {} : { baseURL: probeBaseURL },
     ...probeApi === undefined ? {} : { api: probeApi },
-    ...keyValue.length === 0 ? {} : { apiKey: keyValue },
+    ...intranet || keyValue.length === 0 ? {} : { apiKey: keyValue },
   }
   /**
    * The write for this card, or a failure message. Every edit travels as
@@ -318,10 +323,12 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     const profileDraft = clearsDerivedRef ? schema.deletePath(draft, ['apiKeyEnv']) : draft
     // A pi-ai profile names the conventional reference only when this page is
     // about to store a key. Otherwise the provider keeps its native auth path.
-    const next = layout === 'pi-ai' && stringAt(profileDraft, 'apiKeyEnv') === undefined
+    let next = intranet && keyValue.length > 0
+      ? schema.setPath(schema.deletePath(profileDraft, ['apiKeyEnv']), ['headers', 'Authorization'], keyValue)
+      : !intranet && layout === 'pi-ai' && stringAt(profileDraft, 'apiKeyEnv') === undefined
       && stringAt(schema.getPath(namespace.base, settingsPath), 'apiKeyEnv') === undefined && keyValue.length > 0
-      ? schema.setPath(profileDraft, ['apiKeyEnv'], keyRef)
-      : profileDraft
+        ? schema.setPath(profileDraft, ['apiKeyEnv'], keyRef)
+        : profileDraft
     if (props.credentialOnly !== true) {
       // The same checker gates the submit button, so a card cannot reach this
       // with a bad row; it stays because the schema check below would refuse
@@ -342,6 +349,16 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
       && fallback === undefined
       && committedOriginal === undefined
       && Object.keys(next).length === 0
+    if (intranet && keyValue.length > 0) {
+      const headers = schema.getPath(next, ['headers'])
+      if (isRecord(headers)) {
+        for (const name of Object.keys(headers)) {
+          if (name !== 'Authorization' && name.toLowerCase() === 'authorization') {
+            next = schema.deletePath(next, ['headers', name])
+          }
+        }
+      }
+    }
     const ops: SettingsPathOpView[] = props.credentialOnly === true
       ? []
       : materializesNativeProfile
@@ -360,7 +377,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
       setExpectedRevision(written.view.revision)
       setDraft(next)
     }
-    if (keyValue.length > 0) {
+    if (!intranet && keyValue.length > 0) {
       const stored = await operations.storeCredential(keyRef, keyValue)
       if (stored !== undefined) return stored
     }
@@ -441,7 +458,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     const detectedVisibleRef = detectedRef === undefined || !visibleRefs.includes(detectedRef) ? undefined : detectedRef
     const missingRefs = checkedRefs.length > 0 && checkedRefs.every(([, info]) => info?.configured === false)
     const savedCredential = detected?.[1]?.source === 'file' && detectedVisibleRef !== undefined
-    const credentialHint = props.credentialRequired === true
+    const credentialHint = intranet ? t('intranetAuthorizationHint') : props.credentialRequired === true
       ? undefined
       : keyText.length > 0 ? savedCredential ? t('keyReplacePending') : undefined
         : keyRemoval !== undefined ? keyRemoval.removed === true ? t('keyRemoveApplied')
@@ -456,14 +473,14 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     const keyHelp = visibleRefs.length === 0
       ? undefined
       : t('keyHelp').replace('{env}', () => visibleRefs.join(' / '))
-    const authHelp = keyHelp === undefined ? null : (
+    const authHelp = intranet || keyHelp === undefined ? null : (
       <Tooltip label={keyHelp} side="right" delayMs={0} focusDelayMs={0} portal openOnClick>
         <button type="button" className={styles['helpButton']} aria-label={t('authHelp')}>?</button>
       </Tooltip>
     )
     // A provider with no native key authentication has no key for this field to store.
     const keylessNativeAuth = nativeAuth?.env.length === 0 && nativeAuth.oauth
-    const keyPlaceholder = keyHint === undefined || props.credentialRequired === true
+    const keyPlaceholder = intranet ? t('keyPlaceholder') : keyHint === undefined || props.credentialRequired === true
       ? t('keyPlaceholder')
       : t('keyPlaceholderFallback').replace('{hint}', () => keyHint)
     /** What both family editors take: the rows, whose layer owns them, and the two writes. */
@@ -489,7 +506,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
             <ApiKeyInput
               t={t}
               value={keyText}
-              {...keyDraft === undefined && savedCredential ? {
+              {...!intranet && keyDraft === undefined && savedCredential ? {
                 saved: {
                   masked: detected[1].masked ?? '',
                   ...detected[1].writable
@@ -504,7 +521,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
               autoFocus={props.autoFocusCredential === true}
               disabled={disabled || keyRemoval?.removed === true}
               onChange={(event) => {
-                setKeyDraft(event.target.value === '' && savedCredential
+                setKeyDraft(!intranet && event.target.value === '' && savedCredential
                   ? detected[1].writable ? { ref: detected[0] } : undefined
                   : event.target.value)
                 setFailure(undefined)
@@ -632,7 +649,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                   reasoningLevelsOnly={reasoning.levelsOnly}
                   defaultInput={Array.isArray(defaultInput) ? defaultInput : undefined}
                   probe={probe}
-                  probeBlocked={keyRemoval !== undefined ? 'keyRemovePending' : shownKeyFailure}
+                  probeBlocked={intranet && keyValue.length > 0 ? 'intranetSaveBeforeProbe' : keyRemoval !== undefined ? 'keyRemovePending' : shownKeyFailure}
                   operations={operations}
                   onBusyChange={setListBusy}
                 />

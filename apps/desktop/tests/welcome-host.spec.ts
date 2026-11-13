@@ -51,6 +51,12 @@ describe('desktop intranet welcome', () => {
       return ops[0]!.value.headers.Authorization
     })
     expect(headers).toEqual(['Bearer x', 'x'])
+    const defaults = host.calls.filter(call => call.method === 'settings/mutate' && call.args.ns === 'agent-default-model')
+    expect(defaults).toHaveLength(2)
+    expect(defaults[1]?.args.ops).toEqual([
+      { op: 'set', path: ['provider'], value: 'intranet' },
+      { op: 'set', path: ['model'], value: 'qwen38-27b' },
+    ])
     expect(await backend.read()).toMatchObject({
       hasApiKey: true, localePreference: 'zh', authorization: 'x', model: 'qwen38-27b',
     })

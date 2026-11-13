@@ -27,6 +27,8 @@ Desktop product events use the optional [product analytics service](../product-a
 <a id="use-this-package"></a>
 ## Use this package
 
+The `intranet` provider edits its complete `headers.Authorization` value in the API key field. Include `Bearer ` only when required by the gateway. Leaving the field blank preserves the saved header; Apply replaces it without creating an API key reference. Apply a changed header before discovering models.
+
 Saving credentials or a custom provider preserves the selected model. The user can select an available model from the composer.
 
 DeepSeek Account appears first and DeepSeek second in the provider list; third-party providers retain their directory order.

@@ -67,7 +67,7 @@ export const INTRANET_PROFILE_DEFAULTS: readonly IntranetPatchRow[] = [
 ]
 
 /** 扫描默认配置和打包副本时拒绝的公网主机。 */
-export const INTRANET_FORBIDDEN_HOST = /(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)*(?:deepseek\.com|deepseeksvc\.com)(?::\d+)?/iu
+export const INTRANET_FORBIDDEN_HOST = /(?<![a-z0-9-])(?:[a-z0-9-]+\.)*(?:deepseek\.com|deepseeksvc\.com)(?::\d+)?/iu
 
 const TEXT_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.json', '.yml', '.yaml', '.html', '.css', '.txt', '.md', '.ts'])
 const URL_PATTERN = /https?:\/\/(?:[a-z0-9-]+\.)*(?:deepseek\.com|deepseeksvc\.com)(?::\d+)?(?:\/[^\s"'`]*)?/giu
@@ -113,7 +113,10 @@ export function intranetRemovedPackage(path: string): string | undefined {
   return undefined
 }
 
-/** electron-builder `files` 排除模式。 */
+/**
+ * electron-builder `files` 排除模式。
+ * @returns 禁用包对应的递归排除模式。
+ */
 export function intranetPackageExcludeGlobs(): string[] {
   return INTRANET_REMOVED_PACKAGES.map(name => `**/node_modules/${name}/**/*`)
 }
@@ -169,7 +172,7 @@ export function rewriteCordisPatch(text: string): string {
  * @returns 替换后的正文。
  */
 export function scrubForbiddenHosts(text: string): string {
-  return text.replace(URL_PATTERN, '').replace(INTRANET_FORBIDDEN_HOST, '')
+  return text.replace(URL_PATTERN, '').replace(new RegExp(INTRANET_FORBIDDEN_HOST.source, 'giu'), '')
 }
 
 /**
@@ -245,7 +248,11 @@ export function intranetProviderConfig(input: IntranetSetupInput): {
   }
 }
 
-/** 从 settings 描述里读出 intranet provider。缺任何一项都不算配好。 */
+/**
+ * 从 settings 描述里读出 intranet provider。缺任何一项都不算配好。
+ * @param namespaces - Host 返回的 settings 命名空间描述。
+ * @returns 模型、地址、Authorization 以及三项是否完整。
+ */
 export function readIntranetProvider(namespaces: readonly { ns?: unknown; value?: unknown }[]): {
   model: string
   baseURL: string

@@ -27,6 +27,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+`intranet` provider 的 API 密钥输入框编辑完整的 `headers.Authorization` 值；只有网关要求时才自行带上 `Bearer `。留空保留已有请求头，应用后替换该值，不创建 API Key 引用。修改请求头后先应用，再获取模型列表。
+
 保存凭据或自定义提供方时保留已选模型。用户可在 composer 中选择可用模型。
 
 提供方列表中 DeepSeek 账号排第一，DeepSeek 排第二；第三方提供方保留目录中的相对顺序。
