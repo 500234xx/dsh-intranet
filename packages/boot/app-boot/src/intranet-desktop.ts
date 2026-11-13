@@ -50,9 +50,6 @@ export const INTRANET_REMOVED_PACKAGES: readonly string[] = [
   'electron-updater',
 ]
 
-/** 配置页预填的模型名，可改。 */
-export const INTRANET_DEFAULT_MODEL = 'qwen38-27b'
-
 /** 自定义 provider 的 id。 */
 export const INTRANET_PROVIDER_ID = 'intranet'
 

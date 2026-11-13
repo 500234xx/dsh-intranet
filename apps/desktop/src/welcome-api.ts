@@ -10,6 +10,9 @@ export const WELCOME_IPC = {
   takeNotice: 'dsh-welcome:take-notice',
 } as const
 
+/** 配置页预填的模型名，可改；定义在渲染端可安全引用的契约文件里。 */
+export const INTRANET_DEFAULT_MODEL = 'qwen38-27b'
+
 /** 写入结果不带 Host 诊断，避免把 Key 带回界面。 */
 export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false; readonly reason?: 'required' | 'base-url' | 'failed' }
 

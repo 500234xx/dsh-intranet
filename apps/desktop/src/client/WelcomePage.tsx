@@ -1,8 +1,7 @@
 /** 内网配置页：模型名、API 地址、Key。Key 原样作为 Authorization 头。 */
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { INTRANET_DEFAULT_MODEL } from '@deepseek-ai/dsh-app-boot/src/intranet-desktop.ts'
-import type { WelcomeApi } from '../welcome-api.ts'
+import { INTRANET_DEFAULT_MODEL, type WelcomeApi } from '../welcome-api.ts'
 
 /**
  * 渲染三项输入。保存成功后由主进程进入主界面。
