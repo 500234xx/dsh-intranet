@@ -28,13 +28,13 @@ describe('intranet setup page', () => {
   it('shows exactly the model, API URL, and key fields', async () => {
     const view = mount('zh-CN')
     expect(document.querySelectorAll('input')).toHaveLength(3)
-    expect(view.field('intranet-model').value).toBe('qwen38-27b')
+    expect(view.field('intranet-model').value).toBe('')
     expect(view.field('intranet-base-url').value).toBe('')
     expect(view.field('intranet-key').value).toBe('')
     expect(document.body.textContent).not.toContain('Sign in')
     expect(document.body.textContent).not.toContain('登录')
     expect(document.body.textContent).toContain('模型名')
-    expect(document.body.textContent).toContain('Authorization')
+    expect(document.body.textContent).toContain('API 地址')
   })
 
   it('sends the Authorization value exactly, including a value without Bearer', async () => {

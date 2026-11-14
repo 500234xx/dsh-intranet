@@ -10,9 +10,6 @@ export const WELCOME_IPC = {
   takeNotice: 'dsh-welcome:take-notice',
 } as const
 
-/** 配置页预填的模型名，可改；定义在渲染端可安全引用的契约文件里。 */
-export const INTRANET_DEFAULT_MODEL = 'qwen38-27b'
-
 /** 写入结果不带 Host 诊断，避免把 Key 带回界面。 */
 export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false; readonly reason?: 'required' | 'base-url' | 'failed' }
 
@@ -25,7 +22,7 @@ export interface IntranetSetupDraft {
 
 /** 主进程提供给配置页的操作。 */
 export interface WelcomeOperations {
-  /** @returns 已保存的三项；模型名为空时由页面预填默认值。 */
+  /** @returns 已保存的三项；未配置时均为空字符串。 */
   readSetup(): Promise<IntranetSetupDraft>
   /**
    * 写入 intranet provider 并进入主界面。

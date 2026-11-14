@@ -1,7 +1,7 @@
 /** 内网配置页：模型名、API 地址、Key。Key 原样作为 Authorization 头。 */
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { INTRANET_DEFAULT_MODEL, type WelcomeApi } from '../welcome-api.ts'
+import type { WelcomeApi } from '../welcome-api.ts'
 
 /**
  * 渲染三项输入。保存成功后由主进程进入主界面。
@@ -10,7 +10,7 @@ import { INTRANET_DEFAULT_MODEL, type WelcomeApi } from '../welcome-api.ts'
  */
 export function Welcome({ api }: { api: WelcomeApi }) {
   const { messages: m } = api
-  const [model, setModel] = useState(INTRANET_DEFAULT_MODEL)
+  const [model, setModel] = useState('')
   const [baseURL, setBaseURL] = useState('')
   const [authorization, setAuthorization] = useState('')
   const [error, setError] = useState('')
@@ -24,11 +24,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     document.title = m.intranetSetupTitle
     void api.readSetup().then((draft) => {
       if (!mounted.current) return
-      setModel(draft.model === '' ? INTRANET_DEFAULT_MODEL : draft.model)
+      setModel(draft.model)
       setBaseURL(draft.baseURL)
       setAuthorization(draft.authorization)
     }).catch(() => {
-      // 读不到已存配置时仍用预填模型名，用户可以重新填写。
+      // 读不到已存配置时留空，用户自行填写。
     })
     return () => { mounted.current = false }
   }, [api, m.intranetSetupTitle])
@@ -61,7 +61,6 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       <form id="intranet-form" className="key-form" noValidate onSubmit={(event) => { void save(event) }} aria-busy={busy}>
         <header className="key-heading">
           <h1 id="intranet-title">{m.intranetSetupTitle}</h1>
-          <p id="intranet-description">{m.intranetSetupDescription}</p>
         </header>
         <div className="intranet-fields">
           <label className="key-field" htmlFor="intranet-model">{m.intranetModelLabel}
@@ -75,10 +74,9 @@ export function Welcome({ api }: { api: WelcomeApi }) {
           </label>
           <label className="key-field" htmlFor="intranet-key">{m.intranetKeyLabel}
             <input id="intranet-key" value={authorization} disabled={busy} autoCapitalize="off" spellCheck={false} autoComplete="off"
-              aria-describedby="intranet-key-hint intranet-error"
+              aria-describedby="intranet-error"
               onChange={(event) => { setAuthorization(event.target.value); setError('') }} />
           </label>
-          <p id="intranet-key-hint">{m.intranetKeyHint}</p>
           <p id="intranet-error" className="key-error" role="alert" hidden={error === ''}>{error}</p>
         </div>
       </form>

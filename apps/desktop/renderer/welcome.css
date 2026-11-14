@@ -278,12 +278,6 @@ body {
   gap: 6px;
 }
 
-#intranet-key-hint {
-  margin: 0;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 1.4;
-}
 
 .key-field {
   position: relative;
