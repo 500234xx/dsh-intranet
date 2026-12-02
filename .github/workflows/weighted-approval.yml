@@ -3,6 +3,8 @@ name: weighted-approval
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
+    paths:
+      - '.github/run-upstream-ci'
   issue_comment:
     types: [created, edited, deleted]
   workflow_run:

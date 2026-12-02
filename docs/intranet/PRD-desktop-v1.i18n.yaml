@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for PRD-desktop-v1.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/intranet/PRD-desktop-v1.md
+/prd-dsh-intranet-windows-desktop-v1:
+  en: 20ba333263bd1d51
+  zh: d02c627e721b00a4
+/prd-dsh-intranet-windows-desktop-v1/1-goal:
+  en: 0a09d7cc2c078b81
+  zh: 4a96288b066d8f76
+/prd-dsh-intranet-windows-desktop-v1/2-scope-v1:
+  en: b879e5f91db6a0c5
+  zh: 083a0ebb7e0ccbcb
+/prd-dsh-intranet-windows-desktop-v1/2-scope-v1/2-1-remove:
+  en: 29fe0bacaeaf1ad3
+  zh: 4343bb39ea5deba1
+/prd-dsh-intranet-windows-desktop-v1/2-scope-v1/2-2-intranet-setup-adapted-from-welcome-revised-by-junlin-on-2026-11-13:
+  en: 8a793be199509da3
+  zh: 1871b22d848cd307
+/prd-dsh-intranet-windows-desktop-v1/2-scope-v1/2-3-retain-an-extension-point:
+  en: d1935a7afa554447
+  zh: ef8130c30501d873
+/prd-dsh-intranet-windows-desktop-v1/2-scope-v1/2-4-out-of-scope-v1:
+  en: 02dda93d4a2fc7fa
+  zh: c46526209e773536
+/prd-dsh-intranet-windows-desktop-v1/3-acceptance-criteria:
+  en: 68d71d86d3faaced
+  zh: 5e12189a4c435ef9
+/prd-dsh-intranet-windows-desktop-v1/4-reference-material:
+  en: 074dd2e5a21f30ba
+  zh: 54caefc7baac6fa3

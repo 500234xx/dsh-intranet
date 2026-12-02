@@ -10,8 +10,12 @@ name: Release (vendor)
 
 on:
   pull_request:
+    paths:
+      - '.github/run-upstream-ci'
   push:
     branches: [master]
+    paths:
+      - '.github/run-upstream-ci'
   workflow_dispatch:
 
 permissions:

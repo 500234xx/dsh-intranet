@@ -3,6 +3,9 @@ name: CI master
 on:
   push:
     branches: [master]
+    # 内网分支合并到 master 后也不自动跑上游 master CI。
+    paths:
+      - '.github/run-upstream-ci'
   workflow_dispatch:
     inputs:
       suite:

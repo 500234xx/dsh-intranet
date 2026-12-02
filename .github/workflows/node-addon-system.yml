@@ -8,21 +8,11 @@ name: Node Addon System
 on:
   pull_request:
     paths:
-      - '.github/workflows/node-addon-system.yml'
-      - '.github/workflows/node-addon-system-release.yml'
-      - 'native/system/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
+      - '.github/run-upstream-ci'
   push:
     branches: [master]
     paths:
-      - '.github/workflows/node-addon-system.yml'
-      - '.github/workflows/node-addon-system-release.yml'
-      - 'native/system/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
+      - '.github/run-upstream-ci'
   workflow_dispatch:
 
 concurrency:

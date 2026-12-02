@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/intranet/README.md
+/intranet-windows-desktop:
+  en: d00f5e4c1e0f6bed
+  zh: 59a697fefaf8476f
+/intranet-windows-desktop/changed-files:
+  en: aec253da1ac6a3d7
+  zh: 6f22c0d84729ff37
+/intranet-windows-desktop/merge-upstream:
+  en: 6e32790eb5a56d2c
+  zh: f5030a2c8b9fe1cd
+/intranet-windows-desktop/configure-a-model:
+  en: 5d801b2407dbae35
+  zh: 64ab0eb7f9aa6dba
+/intranet-windows-desktop/install-an-external-audit-plugin:
+  en: 35a6c33ab6c96586
+  zh: 539ca9ab2a720c95
+/intranet-windows-desktop/build-an-installer:
+  en: bfe909ddc5d73c9c
+  zh: 1926cbf0998e0a8a

@@ -11,6 +11,7 @@ import { resolvePluginResource } from './package-meta.ts'
 import { barePackageName } from './profile-resolution/resolver.ts'
 import type {} from './profile-resolution/service.ts'
 import type {} from './profile-context.ts'
+import { stripIntranetRows } from './intranet-desktop.ts'
 import { evaluatePluginCompatibility, pluginCompatibilityWarning } from './plugin-compatibility.ts'
 import { readProfileCompatibility } from './profile-compatibility.ts'
 
@@ -182,6 +183,8 @@ export function prepareProfilePatches(
 ): PatchOptions[] {
   if (ctx.get('profileContext') === undefined) return patches
   const entries = applyEntryPatches([], patches, patchWarning(ctx))
-  const rows = prepareProfileEntries(ctx, entries, parentURL, binName)
+  const prepared = prepareProfileEntries(ctx, entries, parentURL, binName)
+  // 内网 desktop 在组合完成后再删行，源码补丁保持上游原文。
+  const rows = ctx.get('profileContext')?.name === 'desktop' ? stripIntranetRows(prepared) : prepared
   return rows.length === 0 ? [] : [{ insert: rows }]
 }

@@ -19,6 +19,8 @@ on:
       - edited
       - reopened
       - review_requested
+    paths:
+      - '.github/run-upstream-ci'
   pull_request_review:
     types:
       - submitted

@@ -1,3 +1,5 @@
+import { intranetKeptSharedPackages, intranetPackageExcludeGlobs, scrubIntranetTree } from '../../../packages/boot/app-boot/src/intranet-desktop.ts'
+import { verifyIntranetArtifact } from './intranet-artifact.mjs'
 import { readInstallerLocales, renderInstallerStrings } from './installer-locales.mjs'
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { X509Certificate } from 'node:crypto'
@@ -66,7 +68,7 @@ export function createElectronBuilderConfig(
   if (skipNotarization && (unsigned || resolvedPlatform !== 'darwin')) throw new Error('Skipping notarization requires a signed macOS build')
   const packagesMacOS = targetPlatform === 'darwin' || (targetPlatform === undefined && hostPlatform === 'darwin')
   const packagesWindows = resolvedPlatform === 'win32'
-  const policy = packagesMacOS && unsigned ? undefined : resolveDesktopPolicyEnvironment(env)
+  const policy = unsigned ? undefined : resolveDesktopPolicyEnvironment(env)
   if (resolvedPlatform === 'win32') installWindowsDirectoryInstaller()
   const macOSSigning = packagesMacOS && !unsigned ? resolveMacOSSigningEnvironment(env) : undefined
   if (packagesMacOS && !unsigned && !skipNotarization) resolveMacOSNotarizationEnvironment(env)
@@ -140,6 +142,7 @@ export function createElectronBuilderConfig(
       return true
     },
     files: [
+      ...intranetPackageExcludeGlobs().map(pattern => `!${pattern}`),
       'lib/main.js',
       'lib/operation-report-worker.js',
       'lib/welcome/**/*',
@@ -188,6 +191,15 @@ export function createElectronBuilderConfig(
       writeUpdateInfo: false,
     },
     beforePack: async context => {
+      // 安装副本里删掉禁用插件并擦掉公网主机名，源码树不动。
+      await scrubIntranetTree(buildPaths.dsh)
+      // 清理改动了运行时树：按清理结果重封 desktop-runtime.json，
+      // 使 descriptor 只声明留下的共享包和擦写后的最终字节。
+      const { readDesktopRuntime, writeDesktopRuntimeAsync } = await import('../lib/types/runtime-tree.js')
+      const runtime = readDesktopRuntime(buildPaths.dsh)
+      await writeDesktopRuntimeAsync(buildPaths.dsh, runtime.release,
+        intranetKeptSharedPackages(runtime.sharedPackages.map(entry => entry.name)),
+        { platform: resolvedPlatform, arch: resolvedArch })
       const office = await officePackageDirectories(buildPaths.dsh, { platform: resolvedPlatform, arch: resolvedArch })
       const patterns = office.map(directory => `**/${relative(buildPaths.dsh, directory).split(sep).join('/')}/**/*`)
       const existing = context.packager.config.asarUnpack ?? []
@@ -212,6 +224,7 @@ export function createElectronBuilderConfig(
       // release, and a rewritten one for installed-update qualification.
       await verifyDesktopRuntime(buildPaths.dsh,
         preparedRuntimeVersion ?? productVersion, { platform: resolvedPlatform, arch: resolvedArch })
+      await verifyIntranetArtifact(resourcesDir)
       // Unsigned Windows builds skip electron-builder's afterSign hook.
       if (packagesWindows && unsigned) await verifyWindowsAsarUnpack(buildPaths.dsh, resourcesDir, windowsCode)
     },

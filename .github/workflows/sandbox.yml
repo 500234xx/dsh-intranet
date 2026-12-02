@@ -11,6 +11,8 @@ name: Sandbox
 on:
   push:
     branches: [master]
+    paths:
+      - '.github/run-upstream-ci'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

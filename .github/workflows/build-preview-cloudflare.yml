@@ -10,6 +10,8 @@ name: Build PR preview
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+    paths:
+      - '.github/run-upstream-ci'
 
 # Within one pull request the newest build wins. Across pull requests there is
 # nothing to serialize: each uploads to its own branch alias, so two deployments

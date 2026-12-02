@@ -8,6 +8,9 @@ name: CI Windows
 # Python's "python checks passed".
 on:
   pull_request:
+    # 内网分支不自动跑上游 Windows CI。
+    paths:
+      - '.github/run-upstream-ci'
 permissions:
   contents: read
 

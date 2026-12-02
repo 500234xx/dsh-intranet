@@ -10,6 +10,8 @@ vi.mock('../scripts/windows-asar-unpack.mjs', async importOriginal => ({
   verifyWindowsAsarUnpack: async () => undefined,
 }))
 
+vi.mock('../scripts/intranet-artifact.mjs', () => ({ verifyIntranetArtifact: vi.fn(async () => undefined) }))
+
 const ENVIRONMENT = {
   DSH_DESKTOP_APP_ID: 'com.example.installer',
   DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
