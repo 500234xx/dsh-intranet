@@ -1,7 +1,7 @@
 /** 内网配置页：模型名、API 地址、Key。Key 原样作为 Authorization 头。 */
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { WelcomeApi } from '../welcome-api.ts'
+import { INTRANET_DEFAULT_MODEL, type WelcomeApi } from '../welcome-api.ts'
 
 /**
  * 渲染三项输入。保存成功后由主进程进入主界面。
@@ -10,7 +10,7 @@ import type { WelcomeApi } from '../welcome-api.ts'
  */
 export function Welcome({ api }: { api: WelcomeApi }) {
   const { messages: m } = api
-  const [model, setModel] = useState('')
+  const [model, setModel] = useState(INTRANET_DEFAULT_MODEL)
   const [baseURL, setBaseURL] = useState('')
   const [authorization, setAuthorization] = useState('')
   const [error, setError] = useState('')
@@ -24,11 +24,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     document.title = m.intranetSetupTitle
     void api.readSetup().then((draft) => {
       if (!mounted.current) return
-      setModel(draft.model)
+      setModel(draft.model === '' ? INTRANET_DEFAULT_MODEL : draft.model)
       setBaseURL(draft.baseURL)
       setAuthorization(draft.authorization)
     }).catch(() => {
-      // 读不到已存配置时留空，用户自行填写。
+      // 读不到已存配置时仍用预填模型名，用户可以改。
     })
     return () => { mounted.current = false }
   }, [api, m.intranetSetupTitle])

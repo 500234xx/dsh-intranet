@@ -28,7 +28,7 @@ describe('intranet setup page', () => {
   it('shows exactly the model, API URL, and key fields', async () => {
     const view = mount('zh-CN')
     expect(document.querySelectorAll('input')).toHaveLength(3)
-    expect(view.field('intranet-model').value).toBe('')
+    expect(view.field('intranet-model').value).toBe('qwen38-27b')
     expect(view.field('intranet-base-url').value).toBe('')
     expect(view.field('intranet-key').value).toBe('')
     expect(document.body.textContent).not.toContain('Sign in')
@@ -37,9 +37,22 @@ describe('intranet setup page', () => {
     expect(document.body.textContent).toContain('API 地址')
   })
 
+  it('keeps a saved model name instead of the default', async () => {
+    cleanup()
+    const api: WelcomeApi = {
+      ...resolveDesktopLocale('zh-CN'),
+      readSetup: vi.fn(async () => ({ model: 'custom-model', baseURL: '', authorization: '' })),
+      saveSetup: vi.fn<(input: { model: string; baseURL: string; authorization: string }) => Promise<WelcomeSaveResult>>()
+        .mockResolvedValue({ ok: true }),
+    }
+    render(<Welcome api={api} />)
+    await vi.waitFor(() => {
+      expect((document.getElementById('intranet-model') as HTMLInputElement).value).toBe('custom-model')
+    })
+  })
+
   it('sends the Authorization value exactly, including a value without Bearer', async () => {
     const view = mount('en')
-    fireEvent.change(view.field('intranet-model'), { target: { value: 'qwen38-27b' } })
     fireEvent.change(view.field('intranet-base-url'), { target: { value: 'http://127.0.0.1:9/llm' } })
     fireEvent.change(view.field('intranet-key'), { target: { value: 'raw-key' } })
     fireEvent.submit(document.querySelector('form')!)

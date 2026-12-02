@@ -13,6 +13,9 @@ export const WELCOME_IPC = {
 /** 写入结果不带 Host 诊断，避免把 Key 带回界面。 */
 export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false; readonly reason?: 'required' | 'base-url' | 'failed' }
 
+/** 配置页预填的模型名，可改。放在渲染端能直接引用的契约文件里，不带 Node API。 */
+export const INTRANET_DEFAULT_MODEL = 'qwen38-27b'
+
 /** 配置页打开时可以预填的三项。Key 只在本机窗口里出现。 */
 export interface IntranetSetupDraft {
   readonly model: string
@@ -22,7 +25,7 @@ export interface IntranetSetupDraft {
 
 /** 主进程提供给配置页的操作。 */
 export interface WelcomeOperations {
-  /** @returns 已保存的三项；未配置时均为空字符串。 */
+  /** @returns 已保存的三项；模型名为空时由页面预填默认值。 */
   readSetup(): Promise<IntranetSetupDraft>
   /**
    * 写入 intranet provider 并进入主界面。
