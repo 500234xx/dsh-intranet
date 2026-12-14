@@ -1,9 +1,11 @@
 /** Native recovery for the first fatal failure in one Desktop process. */
 
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
-import type { CrashReportSource } from './crash-report.ts'
 import { formatDesktopMessage, type DesktopMessages } from './locale.ts'
 import { desktopErrorState } from './startup-error.ts'
+
+/** Origin of a fatal desktop failure handled by native recovery. */
+export type CrashReportSource = 'main' | 'host' | 'renderer' | 'web-boot'
 
 interface RecoveryOperations {
   messages(): DesktopMessages
@@ -14,7 +16,7 @@ interface RecoveryOperations {
   restart(): void
   /** Reveal an existing report in the system file manager; reject if it is no longer available. */
   revealReport(path: string): Promise<void>
-  /** Persist the complete diagnostic; resolves with the file path, or `undefined` when nothing was written. */
+  /** Optional local report callback; intranet builds return `undefined` without writing reports. */
   writeReport(error: unknown, source: CrashReportSource): Promise<string | undefined>
 }
 

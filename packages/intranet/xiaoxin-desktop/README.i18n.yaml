@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/intranet/xiaoxin-desktop/README.md
+/:
+  en: 476d6c69ebe08e01
+  zh: 5c29179754dff7cb
+/deepseek-ai-dsh-intranet-desktop:
+  en: 9ea4f73444447303
+  zh: 4ac6caff0e37e8ed
+/deepseek-ai-dsh-intranet-desktop/summary:
+  en: 08827e1b5a3fc769
+  zh: 3e0b0730566d8ce4
+/deepseek-ai-dsh-intranet-desktop/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: b3ad7867f23dad1c
+/deepseek-ai-dsh-intranet-desktop/use-this-package:
+  en: ed0439ec8e234c88
+  zh: 51a77a0574014334
+/deepseek-ai-dsh-intranet-desktop/understand-the-implementation:
+  en: ab799804ebd01558
+  zh: 6f252fba79c73028
+/deepseek-ai-dsh-intranet-desktop/further-exploration:
+  en: 6587fbc5839b5254
+  zh: 37943457870e586e
+/deepseek-ai-dsh-intranet-desktop/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-intranet-desktop/model-experience/enterprise-kb-tools-xiaoxin-kb-spaces-and-xiaoxin-kb-search:
+  en: 33ab46a5e210d414
+  zh: f093a1f2aa5d428a
+/deepseek-ai-dsh-intranet-desktop/model-experience/enterprise-kb-tools-xiaoxin-kb-spaces-and-xiaoxin-kb-search/what-the-model-sees:
+  en: e6e44598db2ad344
+  zh: 4846b921cf477157
+/deepseek-ai-dsh-intranet-desktop/model-experience/enterprise-kb-tools-xiaoxin-kb-spaces-and-xiaoxin-kb-search/token-effect:
+  en: f8c74a40d7b9f14f
+  zh: 63a0d107faea3b9b
+/deepseek-ai-dsh-intranet-desktop/model-experience/enterprise-kb-tools-xiaoxin-kb-spaces-and-xiaoxin-kb-search/kv-cache-effect:
+  en: c7641149d17599fa
+  zh: 7bf70a18190df377
+/deepseek-ai-dsh-intranet-desktop/known-limitations-and-deferred-work:
+  en: a1c744b68d4ec474
+  zh: 066cb97ae523bfe8
+/deepseek-ai-dsh-intranet-desktop/known-limitations-and-deferred-work/dev-note:
+  en: 356fa8b3cb3740d6
+  zh: ba2b8552d9b25419

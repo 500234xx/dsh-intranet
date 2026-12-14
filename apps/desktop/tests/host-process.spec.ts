@@ -1,11 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, QUIT_INSPECTION_DEADLINE_MS } from '../src/host-process.ts'
-import { OperationJournal } from '../src/operation-journal.ts'
-import { readOperationHistory } from '../src/operation-history.ts'
-import { renderCrashReport } from '../src/crash-report.ts'
 
 const roots: string[] = []
 const hosts: DesktopHostProcess[] = []
@@ -48,12 +45,7 @@ process.on('message', message => {
       ...(message.address === 'denied' ? { error: 'File read denied' } : {}) })
     return
   }
-  if (message.type === 'update-tasks') {
-    process.send({ type: 'update-tasks', requestId: message.requestId, active: message.action === 'lock' })
-    return
-  }
   if (message.type === 'quit-inspection') {
-    // Ids divisible by three never answer; the others report scheduled work for odd ids.
     if (message.requestId % 3 === 0) return
     process.send({ type: 'quit-inspection', requestId: message.requestId, activeTasks: false, scheduledTasks: message.requestId % 2 === 1 })
     return
@@ -91,85 +83,6 @@ afterEach(async () => {
 })
 
 describe('desktop host process', () => {
-  it('retains the announced run identity when startup fails before readiness', async () => {
-    const runtime = projectWithHost(`
-process.send({ type: 'starting', runId: 'c254ab28-97c9-4382-95e6-2db9c66f98c8' })
-process.send({ type: 'fatal', message: 'profile startup failed', diagnostic: 'required plugin failed' }, () => process.disconnect())
-`)
-    const host = hostProcess(runtime)
-    const failure: unknown = await host.start().catch((error: unknown) => error)
-    await host.stop()
-    expect(failure).toBeInstanceOf(DesktopHostFatalError)
-    expect(failure).toHaveProperty('hostRunId', 'c254ab28-97c9-4382-95e6-2db9c66f98c8')
-  })
-
-  it.each([
-    ['exception', 'queueMicrotask(() => { throw new Error("qualification-exception", { cause: new Error("qualification-runtime-cause") }) })'],
-    ['rejection', 'Promise.reject(new Error("qualification-rejection"))'],
-    ['exit', 'process.stderr.write("qualification-exit", () => process.exit(7))'],
-  ])('retains real child %s evidence in the final report after readiness', async (kind, trigger) => {
-    const failed = Promise.withResolvers<Error>()
-    const runtime = projectWithHost(`
-process.send({ type: 'starting', runId: 'c254ab28-97c9-4382-95e6-2db9c66f98c8' })
-process.send({ type: 'ready', url: 'http://127.0.0.1:3080/' }, () => { ${trigger} })
-`)
-    const host = hostProcess(runtime, runtime, failed.resolve)
-    await host.start()
-    const failure = await failed.promise
-    await host.stop()
-    const report = renderCrashReport({ source: 'host', phase: 'running', error: failure,
-      rendererConsole: [], operationHistoryPlanned: true, time: new Date('2026-10-19T00:00:00Z'),
-      app: { name: 'qualification', version: 'test', platform: process.platform, arch: process.arch,
-        electron: 'not-running', node: process.version, locale: 'zh-CN' },
-    })
-    expect(report).toContain(`qualification-${kind}`)
-    expect(report).toContain('phase: running')
-    expect(report).toContain("hostRunId: 'c254ab28-97c9-4382-95e6-2db9c66f98c8'")
-    if (kind === 'exception') expect(report).toContain('qualification-runtime-cause')
-    if (kind === 'exit') expect(report).toContain('7')
-  })
-
-  it('persists validated operation IPC across Host lifetimes and isolates a failing diagnostic sink', async () => {
-    const record = {
-      runId: 'c254ab28-97c9-4382-95e6-2db9c66f98c8', transportDropped: 0,
-      operation: { id: 'c254ab28-97c9-4382-95e6-2db9c66f98c9', time: '2026-10-19T00:00:00.000Z',
-        reason: 'bundle', phase: 'started', target: 'test-bundle', stage: 'enable' },
-      secret: 'not-persisted',
-    }
-    const runtime = projectWithHost(`
-process.send({ type: 'starting', runId: ${JSON.stringify(record.runId)} })
-process.send({ type: 'plugin-operation', record: { invalid: true } })
-process.send({ type: 'plugin-operation', record: { ...${JSON.stringify(record)}, runId: 'c254ab28-97c9-4382-95e6-2db9c66f98c0' } })
-process.send({ type: 'plugin-operation', record: ${JSON.stringify(record)} })
-${HTTP_HOST}`)
-    const directory = join(runtime, 'operation-history')
-    const journal = new OperationJournal(directory, { recordBytes: 4096, segmentBytes: 8192, queuedBytes: 8192 })
-    onTestFinished(async () => { await journal.close() })
-    const sink = vi.fn(value => journal.enqueue(JSON.stringify(value)))
-    const first = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env,
-      undefined, undefined, undefined, undefined, sink)
-    hosts.push(first)
-    await first.start()
-    await first.stop()
-    await journal.close()
-    expect(sink).toHaveBeenCalledTimes(1)
-    const saved = await readOperationHistory(directory, { bytes: 8192, recordBytes: 4096, records: 10 }, new AbortController().signal)
-    expect(saved.records).toEqual([{ runId: record.runId, transportDropped: 0, operation: record.operation }])
-
-    const warning = vi.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const failure = vi.fn()
-      const second = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env,
-        failure, undefined, undefined, undefined, () => { throw new Error('sink unavailable') })
-      hosts.push(second)
-      await second.start()
-      expect(await second.updateTasks('inspect')).toBe(false)
-      await second.stop()
-      expect(failure).not.toHaveBeenCalled()
-      expect(warning).toHaveBeenCalledWith('desktop plugin operation diagnostic sink failed')
-    } finally { warning.mockRestore() }
-  })
-
   it('correlates authorized file resources and rejects Host denial over private IPC', async () => {
     const host = hostProcess(projectWithHost())
     await host.start()
@@ -196,23 +109,13 @@ ${HTTP_HOST}`)
     await host.start()
     await expect(host.resolveDragResource('invalid')).rejects.toThrow('invalid IPC event')
   })
-  it('correlates task inspections and admission changes over private IPC', async () => {
-    const host = hostProcess(projectWithHost())
-    await expect(host.updateTasks('inspect')).rejects.toThrow('Host is unavailable')
-    await host.start()
-    expect(await Promise.all([host.updateTasks('inspect'), host.updateTasks('lock'), host.updateTasks('unlock')]))
-      .toEqual([false, true, false])
-    await host.stop(true)
-    await expect(host.updateTasks('inspect')).rejects.toThrow('Host is unavailable')
-  })
 
-  it('correlates quit inspections with task requests and fails an unanswered one at its own deadline', async () => {
+  it('correlates quit inspections and fails an unanswered one at its own deadline', async () => {
     const host = hostProcess(projectWithHost())
     await expect(host.inspectQuit()).rejects.toThrow('desktop quit: Host is unavailable')
     await host.start()
-    // Request ids 1 and 2: the fixture answers by id parity, so both control kinds share one id space.
-    expect(await Promise.all([host.inspectQuit(), host.updateTasks('inspect')]))
-      .toEqual([{ activeTasks: false, scheduledTasks: true }, false])
+    expect(await host.inspectQuit()).toEqual({ activeTasks: false, scheduledTasks: true })
+    expect(await host.inspectQuit()).toEqual({ activeTasks: false, scheduledTasks: false })
     const started = Date.now()
     await expect(host.inspectQuit()).rejects.toThrow('desktop quit: inspection timed out')
     expect(Date.now() - started).toBeGreaterThanOrEqual(QUIT_INSPECTION_DEADLINE_MS - 50)
@@ -222,7 +125,7 @@ ${HTTP_HOST}`)
   it.each([
     'process.exit(17)',
     'process.exit(0)',
-  ])('refuses installation when exit lacks successful teardown acknowledgement: %s', async (exit) => {
+  ])('rejects requireGraceful when exit lacks shutdown acknowledgement: %s', async (exit) => {
     const host = hostProcess(projectWithHost(`
       process.send({ type: 'ready', url: 'http://127.0.0.1:3080/' })
       process.on('message', message => {
@@ -319,6 +222,8 @@ ${HTTP_HOST}`)
     ["process.send({ type: 'fatal', message: 'startup failed' }); process.disconnect()", 'startup failed'],
     ["process.send({ type: 'ready', url: 4 })", 'invalid IPC event'],
     ["process.send({ type: 'fatal', message: 'startup failed', diagnostic: 42 })", 'invalid IPC event'],
+    ["process.send({ type: 'platform-session', session: null })", 'invalid IPC event'],
+    ["process.send({ type: 'update-tasks', requestId: 1, active: false })", 'invalid IPC event'],
     ['process.exit(0)', 'host stopped'],
   ])('rejects startup when the child fails before readiness: %s', async (source, message) => {
     const host = hostProcess(projectWithHost(source))
@@ -337,27 +242,4 @@ ${HTTP_HOST}`)
     expect((failure as DesktopHostFatalError).diagnostic).toBe(diagnostic)
     expect(Object.keys(failure!)).not.toContain('diagnostic')
   })
-})
-
-it.each([null, 'stable-account'])('carries Platform identity %s over private IPC and clears credentials on shutdown', async (userId) => {
-  const runtime = projectWithHost(HTTP_HOST.replace("process.send({ type: 'ready'", "process.send({ type: 'platform-session', session: { origin: 'https://platform.deepseek.com', userId: " + JSON.stringify(userId) + ", token: 'fixture-secret', embeddedPageDist: 'feat/test' } }); process.send({ type: 'ready'"))
-  const changed = vi.fn()
-  const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env, undefined, undefined, undefined, changed)
-  hosts.push(host)
-  await host.start()
-  expect(changed).toHaveBeenCalledWith({ origin: 'https://platform.deepseek.com', userId, token: 'fixture-secret', embeddedPageDist: 'feat/test' })
-  await host.stop()
-  expect(changed).toHaveBeenLastCalledWith(null)
-})
-
-it.each([undefined, '', 7])('rejects malformed Platform account identity %s on private IPC', async (userId) => {
-  const session = { origin: 'https://platform.deepseek.com', token: 'fixture-secret', userId }
-  const runtime = projectWithHost(HTTP_HOST.replace("process.send({ type: 'ready'",
-    `process.send({ type: 'platform-session', session: ${JSON.stringify(session)} }); process.send({ type: 'ready'`))
-  const changed = vi.fn()
-  const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env, undefined, undefined, undefined, changed)
-  hosts.push(host)
-  await expect(host.start()).rejects.toThrow('invalid IPC event')
-  expect(changed.mock.calls).toEqual([[null]])
-  await host.stop()
 })

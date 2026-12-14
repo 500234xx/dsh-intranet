@@ -1,225 +1,497 @@
-/** Desktop welcome presentation; account and credential operations stay in the preload. */
+/** Dual-mode Xiaoxin Desktop intranet welcome presentation; all writes stay in the preload. */
+
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/Toast.tsx'
-import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/StateDot.tsx'
-import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { WelcomeApi } from '../welcome-api.ts'
+import type {
+  WelcomeApi,
+  WelcomeDirectModelInput,
+  WelcomeProbeResult,
+} from '../welcome-api.ts'
 
-type Page = 'entry' | 'key' | 'account'
+type WelcomeTab = 'direct' | 'hub'
+type ProtocolValue = WelcomeDirectModelInput['protocol']
+type UrlModeValue = WelcomeDirectModelInput['urlMode']
+type AuthModeValue = WelcomeDirectModelInput['authMode']
+
+const DEFAULT_MODEL_ID = 'qwen38-27b'
+
+function parseExtraBody(raw: string): { ok: true; value?: Readonly<Record<string, unknown>> } | { ok: false } {
+  const trimmed = raw.trim()
+  if (trimmed === '') return { ok: true }
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return { ok: false }
+    return { ok: true, value: parsed as Record<string, unknown> }
+  } catch {
+    return { ok: false }
+  }
+}
 
 /**
- * Render the standalone welcome flow using shell-owned operations and localized copy.
- * Clearing the account attempt returns the sign-in status page to the initial choices.
- * @param props.api - isolated preload API; no account credentials reach the renderer.
- * @returns welcome pages with fixed bottom actions.
+ * Render the standalone dual-mode intranet welcome flow using shell-owned operations and localized copy.
+ * Tab 1 configures a direct five-element intranet LLM; Tab 2 optionally connects outbound to a Xiaoxin Web hub.
+ * @param props.api - isolated preload API; no stored credentials ever reach the renderer.
+ * @returns dual-mode welcome workbench with connectivity probe and skip actions.
  */
 export function Welcome({ api }: { api: WelcomeApi }) {
-  const { messages: m } = api
-  const [expiryNotice, setExpiryNotice] = useState(false)
-  const [page, setPage] = useState<Page>('entry')
-  const pageRef = useRef<Page>('entry')
-  const visiblePage = useRef<Page>('entry')
-  const [attempt, setAttempt] = useState<AccountView['attempt']>(null)
-  const attemptRef = useRef<AccountView['attempt']>(null)
-  const [starting, setStarting] = useState(false)
-  const [cancelling, setCancelling] = useState(false)
-  const [copyFeedback, setCopyFeedback] = useState<{ status: 'idle' | 'busy' | 'copied' | 'failed' }>({ status: 'idle' })
-  const copyState = copyFeedback.status
-  const [draft, setDraft] = useState('')
-  const [error, setError] = useState('')
+  const { intranet: copy } = api
+  const [tab, setTab] = useState<WelcomeTab>('direct')
+  const [modelId, setModelId] = useState(DEFAULT_MODEL_ID)
+  const [endpointUrl, setEndpointUrl] = useState('')
+  const [apiKey, setApiKey] = useState('')
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [protocol, setProtocol] = useState<ProtocolValue>('openai-completions')
+  const [urlMode, setUrlMode] = useState<UrlModeValue>('base')
+  const [authMode, setAuthMode] = useState<AuthModeValue>('verbatim')
+  const [authHeaderName, setAuthHeaderName] = useState('')
+  const [extraBodyText, setExtraBodyText] = useState('')
+
+  const [hubUrl, setHubUrl] = useState('')
+  const [hubKey, setHubKey] = useState('')
+
   const [busy, setBusy] = useState(false)
+  const [probing, setProbing] = useState(false)
+  const [error, setError] = useState('')
+  const [probeFeedback, setProbeFeedback] = useState<WelcomeProbeResult | null>(null)
   const busyRef = useRef(false)
   const mounted = useRef(true)
-  const revision = useRef(0)
-  const input = useRef<HTMLInputElement>(null)
-  const keyButton = useRef<HTMLButtonElement>(null)
-  const focusEntry = useRef(false)
-
-  function navigate(next: Page) {
-    pageRef.current = next
-    setPage(next)
-  }
-  function showAccount(state: AccountView) {
-    if (pageRef.current === 'key' || (state.attempt === null && pageRef.current === 'entry')) return
-    attemptRef.current = state.attempt
-    setAttempt(state.attempt)
-    setStarting(false)
-    setCopyFeedback({ status: 'idle' })
-    navigate(state.attempt === null || state.attempt.phase === 'cancelled' ? 'entry' : 'account')
-  }
 
   useEffect(() => {
     mounted.current = true
     document.documentElement.lang = api.id
-    document.title = m.welcomeTitle
-    const takeNotice = (): void => {
-      void api.takeNotice().then((notice) => {
-        if (mounted.current && notice === 'session-expired') setExpiryNotice(true)
-      }).catch((_closedChannel: unknown) => {
-        // A closed Welcome IPC channel must not interrupt the sign-in page.
-      })
+    document.title = copy.windowTitle
+    return () => { mounted.current = false }
+  }, [api.id, copy.windowTitle])
+
+  function switchTab(next: WelcomeTab) {
+    if (busyRef.current) return
+    setTab(next)
+    setError('')
+    setProbeFeedback(null)
+  }
+
+  function buildDirectInput(): WelcomeDirectModelInput | null {
+    const cleanModel = modelId.trim()
+    const cleanUrl = endpointUrl.trim()
+    const cleanKey = apiKey.trim()
+    const cleanHeader = authHeaderName.trim()
+    if (cleanModel === '') {
+      setError(copy.errModelRequired)
+      return null
     }
-    takeNotice()
-    const stop = api.onAccountState((state) => {
-      revision.current++
-      takeNotice()
-      showAccount(state)
-    })
-    return () => { mounted.current = false; stop() }
-  }, [api, m.welcomeTitle])
-
-  useEffect(() => {
-    if (page === 'entry' && visiblePage.current !== 'entry') void api.analytics?.('auth_page_view', {})
-    visiblePage.current = page
-    if (page === 'key') input.current?.focus()
-    else if (page === 'entry' && focusEntry.current) {
-      focusEntry.current = false
-      keyButton.current?.focus()
+    if (!/^https?:\/\//iu.test(cleanUrl)) {
+      setError(copy.errEndpointRequired)
+      return null
     }
-  }, [page, api])
+    if (authMode === 'custom-header' && cleanHeader === '') {
+      setError(copy.errCustomHeaderRequired)
+      return null
+    }
+    const extra = parseExtraBody(extraBodyText)
+    if (!extra.ok) {
+      setError(copy.errExtraBodyInvalid)
+      return null
+    }
+    return {
+      displayName: cleanModel,
+      modelId: cleanModel,
+      protocol,
+      urlMode,
+      endpointUrl: cleanUrl,
+      authMode,
+      ...(cleanHeader === '' ? {} : { authHeaderName: cleanHeader }),
+      ...(cleanKey === '' ? {} : { apiKey: cleanKey }),
+      ...(extra.value === undefined ? {} : { extraBody: extra.value }),
+    }
+  }
 
-  useEffect(() => {
-    if (copyState !== 'copied' && copyState !== 'failed') return
-    const timer = setTimeout(() => { setCopyFeedback({ status: 'idle' }) }, 2000)
-    return () => { clearTimeout(timer) }
-  }, [copyFeedback])
+  async function handleProbeDirect() {
+    if (busyRef.current) return
+    setError('')
+    setProbeFeedback(null)
+    const payload = buildDirectInput()
+    if (payload === null) return
+    busyRef.current = true
+    setProbing(true)
+    try {
+      const result = await api.probeDirectModel(payload)
+      if (mounted.current) setProbeFeedback(result)
+    } catch {
+      if (mounted.current) setError(copy.errSaveFailed)
+    } finally {
+      busyRef.current = false
+      if (mounted.current) setProbing(false)
+    }
+  }
 
-  async function saveKey(event: FormEvent) {
+  async function handleSaveDirect(event: FormEvent) {
     event.preventDefault()
     if (busyRef.current) return
-    void api.analytics?.('api_key_save_click', {})
-    const value = draft.trim()
-    if (!/^[\x21-\x7e]+$/.test(value) || /^[A-Z][A-Z0-9_]*=[^=]/.test(value)
-      || ((value.startsWith('"') || value.startsWith("'") || value.charCodeAt(0) === 96) && value.at(-1) === value[0])) {
-      setError(value === '' ? m.welcomeKeyBlank : m.welcomeKeyInvalid)
-      input.current?.focus()
+    setError('')
+    const payload = buildDirectInput()
+    if (payload === null) return
+    busyRef.current = true
+    setBusy(true)
+    try {
+      const result = await api.saveDirectModel(payload)
+      if (!mounted.current) return
+      if (result.ok) {
+        setApiKey('')
+      } else {
+        setError(result.error ?? copy.errSaveFailed)
+      }
+    } catch {
+      if (mounted.current) setError(copy.errSaveFailed)
+    } finally {
+      busyRef.current = false
+      if (mounted.current) setBusy(false)
+    }
+  }
+
+  async function handleProbeHub() {
+    if (busyRef.current) return
+    setError('')
+    setProbeFeedback(null)
+    const cleanUrl = hubUrl.trim()
+    const cleanKey = hubKey.trim()
+    if (!/^https?:\/\//iu.test(cleanUrl) || cleanKey === '') {
+      setError(copy.errHubRequired)
+      return
+    }
+    busyRef.current = true
+    setProbing(true)
+    try {
+      const result = await api.probeHub({ baseUrl: cleanUrl, apiKey: cleanKey })
+      if (mounted.current) setProbeFeedback(result)
+    } catch {
+      if (mounted.current) setError(copy.errSaveFailed)
+    } finally {
+      busyRef.current = false
+      if (mounted.current) setProbing(false)
+    }
+  }
+
+  async function handleConnectHub(event: FormEvent) {
+    event.preventDefault()
+    if (busyRef.current) return
+    setError('')
+    const cleanUrl = hubUrl.trim()
+    const cleanKey = hubKey.trim()
+    if (!/^https?:\/\//iu.test(cleanUrl) || cleanKey === '') {
+      setError(copy.errHubRequired)
       return
     }
     busyRef.current = true
     setBusy(true)
-    setError('')
     try {
-      const result = await api.saveApiKey(value)
+      const result = await api.connectHub({ baseUrl: cleanUrl, apiKey: cleanKey })
       if (!mounted.current) return
-      if (result.ok) setDraft('')
-      else setError(m.welcomeKeyFailed)
+      if (result.ok) {
+        setHubKey('')
+      } else {
+        setError(result.error ?? copy.errSaveFailed)
+      }
     } catch {
-      if (mounted.current) setError(m.welcomeKeyFailed)
+      if (mounted.current) setError(copy.errSaveFailed)
     } finally {
       busyRef.current = false
       if (mounted.current) setBusy(false)
     }
   }
-  async function skip() {
+
+  async function handleSkip() {
     if (busyRef.current) return
     busyRef.current = true
     setBusy(true)
+    setError('')
     try {
       await api.skip()
-      if (mounted.current) setDraft('')
+      if (mounted.current) {
+        setApiKey('')
+        setHubKey('')
+      }
     } catch {
-      if (mounted.current) setError(m.welcomeContinueFailed)
+      if (mounted.current) setError(copy.errSkipFailed)
     } finally {
       busyRef.current = false
       if (mounted.current) setBusy(false)
     }
   }
-  async function start() {
-    navigate('account')
-    setStarting(true)
-    setAttempt(null)
-    attemptRef.current = null
-    const current = ++revision.current
-    try {
-      const state = await api.startSignIn()
-      if (mounted.current && revision.current === current) showAccount(state)
-    } catch {
-      if (mounted.current && revision.current === current) setStarting(false)
-    }
-  }
-  async function cancel() {
-    if (cancelling || attemptRef.current === null) return
-    setCancelling(true)
-    const current = ++revision.current
-    try {
-      const state = await api.cancelSignIn(attemptRef.current.id)
-      if (mounted.current && revision.current === current) showAccount(state)
-    } catch {
-      // The current attempt remains visible so cancellation can be retried.
-    } finally {
-      if (mounted.current) setCancelling(false)
-    }
-  }
-  async function copyLink() {
-    const current = attemptRef.current
-    if (current?.phase !== 'waiting-browser' || (copyState === 'busy' || copyState === 'copied')) return
-    setCopyFeedback({ status: 'busy' })
-    try {
-      await api.copySignInLink(current.id)
-      if (mounted.current && attemptRef.current === current) setCopyFeedback({ status: 'copied' })
-    } catch {
-      if (mounted.current && attemptRef.current === current) setCopyFeedback({ status: 'failed' })
-    }
-  }
 
-  const phase = starting ? 'initializing' : attempt?.phase ?? 'failed'
-  const waiting = phase === 'waiting-browser'
-  const failed = phase === 'expired' || phase === 'failed'
-  const title = phase === 'initializing' ? m.welcomeAuthStarting
-    : waiting ? m.welcomeAuthWaiting : phase === 'expired' ? m.welcomeAuthExpired
-      : phase === 'failed' ? m.welcomeAuthFailed : m.welcomeAuthExchanging
-  const heading = page === 'entry' ? 'welcome-heading' : page === 'key' ? 'key-title' : 'auth-status'
+  const disabled = busy || probing
 
-  return <>
-    {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={() => { setExpiryNotice(false) }} />}
-    <div className="titlebar" aria-hidden="true" />
-    <main className="welcome" aria-labelledby={heading}>
-      <img className="brand" src="assets/welcome-brand.svg" alt={m.welcomeBrand} width="472" height="40" />
-      <div id="tagline" className="tagline" hidden={page !== 'entry'}>
-        <h1 id="welcome-heading"><span>{m.welcomeTaglineBefore}</span><em>{m.welcomeTaglineBrand}</em><span>{m.welcomeTaglineAfter}</span></h1>
-        <p id="welcome-description">{m.welcomeDescription}</p>
-      </div>
-      <form id="key-form" className="key-form" hidden={page !== 'key'} noValidate onSubmit={(event) => { void saveKey(event) }} aria-busy={busy}>
-        <header className="key-heading"><h1 id="key-title">{m.welcomeKeyTitle}</h1><p id="key-description">{m.welcomeKeyDescription}</p></header>
-        <div className="key-field">
-          <label className="visually-hidden" htmlFor="key-input">{m.welcomeKeyPlaceholder}</label>
-          <input ref={input} id="key-input" type="password" autoComplete="new-password" autoCapitalize="off" spellCheck={false} required
-            aria-describedby="key-description key-error" aria-invalid={error !== ''} placeholder={m.welcomeKeyPlaceholder}
-            value={draft} disabled={busy} onChange={(event) => { setDraft(event.target.value); setError('') }} />
-          <p id="key-error" className="key-error" role="alert" hidden={error === ''}>{error}</p>
+  return (
+    <>
+      <div className="titlebar" aria-hidden="true" />
+      <main className="welcome" aria-labelledby="welcome-heading">
+        <header className="welcome-header">
+          <img className="brand" src="assets/welcome-brand.svg" alt={copy.windowTitle} width="56" height="56" />
+          <h1 id="welcome-heading" className="welcome-title">{copy.windowTitle}</h1>
+          <p className="welcome-subtitle">{copy.brandSubtitle}</p>
+        </header>
+
+        <div className="welcome-tabs" role="tablist">
+          <button
+            id="tab-direct"
+            type="button"
+            role="tab"
+            aria-selected={tab === 'direct'}
+            className={tab === 'direct' ? 'tab active' : 'tab'}
+            disabled={disabled}
+            onClick={() => { switchTab('direct') }}
+          >
+            {copy.tabDirect}
+          </button>
+          <button
+            id="tab-hub"
+            type="button"
+            role="tab"
+            aria-selected={tab === 'hub'}
+            className={tab === 'hub' ? 'tab active' : 'tab'}
+            disabled={disabled}
+            onClick={() => { switchTab('hub') }}
+          >
+            {copy.tabHub}
+          </button>
         </div>
-      </form>
-      <section id="auth-page" className={`key-heading ${waiting ? 'auth-waiting' : phase === 'expired' ? 'auth-expired' : ''}`}
-        hidden={page !== 'account'} aria-live="polite">
-        <h1 id="auth-status">{title}</h1>
-        <p id="auth-description" hidden={!waiting && phase !== 'expired'}>{waiting ? m.welcomeAuthWaitingDescription : m.welcomeAuthExpiredDescription}</p>
-        <button id="auth-copy" className="copy-link" type="button" hidden={!waiting} disabled={!waiting || (copyState === 'busy' || copyState === 'copied')} onClick={() => { void copyLink() }}>
-          {copyState === 'copied' ? m.welcomeAuthCopied : copyState === 'failed' ? m.welcomeAuthCopyFailed : m.welcomeAuthCopyLink}
-        </button>
-      </section>
-      <div id="auth-actions" className="actions" hidden={page !== 'account'}>
-        <button id="auth-loading" className="primary" type="button" hidden={failed} disabled aria-label={m.welcomeAuthExchanging}>
-          <StateDot state="ongoing" size={16} className="welcome-loading" />
-        </button>
-        <button id="auth-retry" className="primary" type="button" hidden={!failed} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); void start() }}>{m.welcomeAuthRetry}</button>
-        <button id="auth-api-key" className="secondary" type="button" hidden={!failed} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>{m.welcomeApiKey}</button>
-        <button id="auth-cancel" className="secondary" type="button" hidden={failed}
-          disabled={cancelling || phase === 'committing' || phase === 'succeeded' || (phase === 'initializing' && !attempt?.id)}
-          onClick={() => { void cancel() }}>{m.welcomeAuthCancel}</button>
-      </div>
-      <div id="entry-actions" className="actions" hidden={page !== 'entry'}>
-        <button id="sign-in" className="primary" type="button" onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); void start() }}>{m.welcomeSignIn}</button>
-        <button ref={keyButton} id="api-key" className="secondary" type="button" onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>{m.welcomeApiKey}</button>
-      </div>
-      <div id="key-actions" className="actions" hidden={page !== 'key'}>
-        <button id="save-key" className="primary" type="submit" form="key-form" disabled={busy || draft.trim() === ''}>{m.welcomeKeySave}</button>
-        <button id="skip-key" className="secondary" type="button" disabled={busy} onClick={() => { void skip() }}>{m.welcomeKeyLater}</button>
-        <button id="back-to-login" className="back" type="button" disabled={busy} onClick={() => {
-          if (busyRef.current) return
-          setDraft(''); setError(''); focusEntry.current = true; navigate('entry')
-        }}>{m.welcomeKeyBack}</button>
-      </div>
-    </main>
-  </>
+
+        <section className="welcome-body">
+          {tab === 'direct' ? (
+            <form id="direct-form" className="welcome-form" noValidate onSubmit={(event) => { void handleSaveDirect(event) }} aria-busy={disabled}>
+              <p className="lead">{copy.directLead}</p>
+
+              <div className="field">
+                <label htmlFor="direct-model-id">{copy.modelIdLabel}</label>
+                <input
+                  id="direct-model-id"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={copy.modelIdPlaceholder}
+                  value={modelId}
+                  disabled={disabled}
+                  onChange={(event) => { setModelId(event.target.value); setError('') }}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="direct-endpoint-url">{copy.endpointLabel}</label>
+                <input
+                  id="direct-endpoint-url"
+                  type="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={copy.endpointPlaceholder}
+                  value={endpointUrl}
+                  disabled={disabled}
+                  onChange={(event) => { setEndpointUrl(event.target.value); setError('') }}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="direct-api-key">{copy.apiKeyLabel}</label>
+                <input
+                  id="direct-api-key"
+                  type="password"
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  placeholder={copy.apiKeyPlaceholder}
+                  value={apiKey}
+                  disabled={disabled}
+                  onChange={(event) => { setApiKey(event.target.value); setError('') }}
+                />
+              </div>
+
+              <button
+                id="toggle-advanced"
+                type="button"
+                className="link-button"
+                aria-expanded={advancedOpen}
+                onClick={() => { setAdvancedOpen(open => !open) }}
+              >
+                {advancedOpen ? copy.advancedToggleHide : copy.advancedToggleShow}
+              </button>
+
+              {advancedOpen && (
+                <div className="advanced-drawer">
+                  <div className="field-row">
+                    <div className="field">
+                      <label htmlFor="direct-protocol">{copy.protocolLabel}</label>
+                      <select
+                        id="direct-protocol"
+                        value={protocol}
+                        disabled={disabled}
+                        onChange={(event) => { setProtocol(event.target.value as ProtocolValue) }}
+                      >
+                        <option value="openai-completions">{copy.protocolOpenAi}</option>
+                        <option value="anthropic-messages">{copy.protocolAnthropic}</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="direct-url-mode">{copy.urlModeLabel}</label>
+                      <select
+                        id="direct-url-mode"
+                        value={urlMode}
+                        disabled={disabled}
+                        onChange={(event) => { setUrlMode(event.target.value as UrlModeValue) }}
+                      >
+                        <option value="base">{copy.urlModeBase}</option>
+                        <option value="exact">{copy.urlModeExact}</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="direct-auth-mode">{copy.authModeLabel}</label>
+                    <select
+                      id="direct-auth-mode"
+                      value={authMode}
+                      disabled={disabled}
+                      onChange={(event) => { setAuthMode(event.target.value as AuthModeValue) }}
+                    >
+                      <option value="verbatim">{copy.authVerbatim}</option>
+                      <option value="bearer">{copy.authBearer}</option>
+                      <option value="custom-header">{copy.authCustomHeader}</option>
+                      <option value="none">{copy.authNone}</option>
+                    </select>
+                  </div>
+
+                  {authMode === 'custom-header' && (
+                    <div className="field">
+                      <label htmlFor="direct-auth-header">{copy.authHeaderNameLabel}</label>
+                      <input
+                        id="direct-auth-header"
+                        type="text"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={copy.authHeaderNamePlaceholder}
+                        value={authHeaderName}
+                        disabled={disabled}
+                        onChange={(event) => { setAuthHeaderName(event.target.value); setError('') }}
+                      />
+                    </div>
+                  )}
+
+                  <div className="field">
+                    <label htmlFor="direct-extra-body">{copy.extraBodyLabel}</label>
+                    <input
+                      id="direct-extra-body"
+                      type="text"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder={copy.extraBodyPlaceholder}
+                      value={extraBodyText}
+                      disabled={disabled}
+                      onChange={(event) => { setExtraBodyText(event.target.value); setError('') }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {error !== '' && <p id="welcome-error" className="feedback error" role="alert">{error}</p>}
+              {probeFeedback !== null && (
+                <p id="welcome-probe" className={`feedback ${probeFeedback.ok ? 'success' : 'error'}`} role="status">
+                  {probeFeedback.message}
+                </p>
+              )}
+
+              <div className="form-actions">
+                <button
+                  id="probe-direct"
+                  type="button"
+                  className="secondary"
+                  disabled={disabled}
+                  onClick={() => { void handleProbeDirect() }}
+                >
+                  {probing ? copy.probingButton : copy.probeButton}
+                </button>
+                <button
+                  id="save-direct"
+                  type="submit"
+                  className="primary"
+                  disabled={disabled}
+                >
+                  {busy ? copy.savingButton : copy.saveDirectButton}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form id="hub-form" className="welcome-form" noValidate onSubmit={(event) => { void handleConnectHub(event) }} aria-busy={disabled}>
+              <p className="lead">{copy.hubLead}</p>
+
+              <div className="field">
+                <label htmlFor="hub-base-url">{copy.hubUrlLabel}</label>
+                <input
+                  id="hub-base-url"
+                  type="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={copy.hubUrlPlaceholder}
+                  value={hubUrl}
+                  disabled={disabled}
+                  onChange={(event) => { setHubUrl(event.target.value); setError('') }}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="hub-api-key">{copy.hubKeyLabel}</label>
+                <input
+                  id="hub-api-key"
+                  type="password"
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  placeholder={copy.hubKeyPlaceholder}
+                  value={hubKey}
+                  disabled={disabled}
+                  onChange={(event) => { setHubKey(event.target.value); setError('') }}
+                />
+              </div>
+
+              {error !== '' && <p id="welcome-error" className="feedback error" role="alert">{error}</p>}
+              {probeFeedback !== null && (
+                <div id="welcome-probe" className={`feedback ${probeFeedback.ok ? 'success' : 'error'}`} role="status">
+                  <p>{probeFeedback.message}</p>
+                  {probeFeedback.ok && probeFeedback.models !== undefined && probeFeedback.models.length > 0 && (
+                    <p>{`${copy.hubModelsSyncedPrefix}${probeFeedback.models.join(', ')}`}</p>
+                  )}
+                </div>
+              )}
+
+              <div className="form-actions">
+                <button
+                  id="probe-hub"
+                  type="button"
+                  className="secondary"
+                  disabled={disabled}
+                  onClick={() => { void handleProbeHub() }}
+                >
+                  {probing ? copy.probingButton : copy.hubProbeButton}
+                </button>
+                <button
+                  id="save-hub"
+                  type="submit"
+                  className="primary"
+                  disabled={disabled}
+                >
+                  {busy ? copy.savingButton : copy.saveHubButton}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+
+        <footer className="welcome-footer">
+          <button
+            id="skip-welcome"
+            type="button"
+            className="skip-button"
+            disabled={disabled}
+            onClick={() => { void handleSkip() }}
+          >
+            {copy.skipButton}
+          </button>
+        </footer>
+      </main>
+    </>
+  )
 }

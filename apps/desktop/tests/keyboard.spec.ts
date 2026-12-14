@@ -38,8 +38,29 @@ vi.mock('electron', () => ({ ipcMain: ipc, BrowserWindow: overlays.Window, WebCo
 }) } }))
 const { installDesktopShortcuts } = await import('../src/keyboard.ts')
 const { DesktopBrowserGuests } = await import('../src/browser-guests.ts')
-const { DesktopUpdateOverlays } = await import('../src/update-overlay.ts')
 afterEach(() => { vi.clearAllMocks() })
+
+class TestOverlayController {
+  private active = new Set<object>()
+  private revision = 0
+
+  create(): { isDestroyed: () => boolean; destroy: () => void } {
+    const token = {}
+    this.active.add(token)
+    this.revision += 1
+    return {
+      isDestroyed: () => !this.active.has(token),
+      destroy: () => {
+        if (!this.active.delete(token)) return
+        this.revision += 1
+      },
+    }
+  }
+
+  input(): { readonly revision: number; readonly blocked: boolean } {
+    return { revision: this.revision, blocked: this.active.size > 0 }
+  }
+}
 
 type FrameFixture = { url: WebFrameMain['url']; name: WebFrameMain['name']; parent: FrameFixture | null }
 type ContentsFixture = EventEmitter & Pick<WebContents,
@@ -92,8 +113,8 @@ async function fixture(platform: 'macos' | 'windows' | 'linux' = 'macos') {
     isFocused: vi.fn(() => true), isEnabled: vi.fn(() => true), close: vi.fn() })
   let current: WindowFixture | undefined = window
   const updateMenu = vi.fn()
-  const updateOverlays = new DesktopUpdateOverlays()
-  const keyboard = installFixture(() => current, root, platform, updateMenu, window => updateOverlays.input(window))
+  const updateOverlays = new TestOverlayController()
+  const keyboard = installFixture(() => current, root, platform, updateMenu, () => updateOverlays.input())
   keyboard.attach(current)
   onTestFinished(() => { keyboard.dispose() })
   const handlers = new Map<string, (event: InvokeFixture, ...args: unknown[]) => unknown>(
@@ -110,13 +131,8 @@ async function fixture(platform: 'macos' | 'windows' | 'linux' = 'macos') {
 function updateOverlayFixture(f: Awaited<ReturnType<typeof fixture>>) {
   const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   onTestFinished(() => { platform.mockRestore() })
-  const parent: WindowFixture & Pick<BrowserWindow, 'getContentBounds'> = Object.assign(f.window, {
-    getContentBounds: () => ({ x: 0, y: 0, width: 900, height: 650 }),
-    contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
-  })
-  Object.assign(f.contents, { insertCSS: vi.fn(async () => 'blur'), removeInsertedCSS: vi.fn(async () => {}) })
   return () => {
-    const overlay = f.updateOverlays.create(parent as BrowserWindow, 'test-overlay-preload')
+    const overlay = f.updateOverlays.create()
     onTestFinished(() => { if (!overlay.isDestroyed()) overlay.destroy() })
     return overlay
   }

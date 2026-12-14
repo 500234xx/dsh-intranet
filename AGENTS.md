@@ -1,5 +1,7 @@
 # AGENTS.md
 
+> **内网桌面版规范（500234xx/dsh-intranet）**：本仓基于上游 `dsh-v0.2.2-rc.2` 维护企业内网桌面版；内网不变式、PRD 规格、合并上游与交付审查见 [docs/intranet/AGENTS.md](docs/intranet/AGENTS.md) 与 [docs/intranet/README.md](docs/intranet/README.md)。
+
 DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
 
 ## Pre-stable APIs and released Session data

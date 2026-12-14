@@ -1,0 +1,29 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "src/client/**"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../util/atomic-write" },
+    { "path": "../../util/home-paths" },
+    { "path": "../../credentials/credentials" },
+    { "path": "../../settings/settings" },
+    { "path": "../../core/tools" },
+    { "path": "../../shell/shell-env" },
+    { "path": "../../host/webserver" },
+    { "path": "../../client/connection/tsconfig.host.json" },
+    { "path": "../../mcp/mcp-manager" },
+    { "path": "../../boot/plugin-manager" },
+    { "path": "../../experimental/speech-to-text" }
+  ]
+}

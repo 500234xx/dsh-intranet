@@ -1,75 +1,83 @@
-/** Operations available to the isolated native welcome renderer. */
+/** Operations available to the isolated native intranet welcome renderer. */
 
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/types'
 import type { DesktopLocale } from './locale.ts'
+import type { IntranetWelcomeMessages } from './welcome-locale.ts'
 
 /** Private native welcome channels, installed only while its window exists. */
 export const WELCOME_IPC = {
-  saveApiKey: 'dsh-welcome:save-api-key',
-  analytics: 'dsh-welcome:analytics',
-  analyticsEnabled: 'dsh-welcome:analytics-enabled',
+  saveDirectModel: 'dsh-welcome:save-direct-model',
+  probeDirectModel: 'dsh-welcome:probe-direct-model',
+  connectHub: 'dsh-welcome:connect-hub',
+  probeHub: 'dsh-welcome:probe-hub',
   skip: 'dsh-welcome:skip',
-  start: 'dsh-welcome:start',
-  cancel: 'dsh-welcome:cancel',
-  copyLink: 'dsh-welcome:copy-link',
-  state: 'dsh-welcome:state',
-  takeNotice: 'dsh-welcome:take-notice',
 } as const
 
-/** Credential writes return a safe outcome without exposing Host diagnostics. */
-export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false }
+/** Payload submitted from Tab 1 (Direct Intranet Model). */
+export interface WelcomeDirectModelInput {
+  readonly displayName?: string
+  readonly modelId: string
+  readonly protocol: 'openai-completions' | 'anthropic-messages'
+  readonly urlMode: 'base' | 'exact'
+  readonly endpointUrl: string
+  readonly authMode: 'none' | 'bearer' | 'verbatim' | 'custom-header'
+  readonly authHeaderName?: string
+  readonly apiKey?: string
+  readonly extraBody?: Readonly<Record<string, unknown>>
+}
 
-/** One-time notification retained by the main process until Welcome receives it. */
-export type WelcomeNotice = 'session-expired'
+/** Payload submitted from Tab 2 (Optional Xiaoxin Web Hub). */
+export interface WelcomeHubInput {
+  readonly baseUrl: string
+  readonly apiKey: string
+}
 
-type WelcomeEventName = 'auth_page_view' | 'auth_page_click' | 'api_key_save_click'
+/** Safe outcome for write operations in Welcome. */
+export interface WelcomeActionResult {
+  readonly ok: boolean
+  readonly error?: string
+}
 
-/** Host-owned operations used by the welcome window. */
+/** Safe outcome for connectivity probes in Welcome. */
+export interface WelcomeProbeResult {
+  readonly ok: boolean
+  readonly status?: number
+  readonly latencyMs: number
+  readonly message: string
+  readonly models?: readonly string[]
+}
+
+/** Host-owned operations used by the dual-mode intranet welcome window. */
 export interface WelcomeOperations {
-  /** @param eventName - allowed welcome event. @param attributes - approved fields without credentials. */
-  analytics?<K extends WelcomeEventName>(eventName: K, attributes: ProductEventMap[K]): Promise<void>
-  /** @returns the Host's current effective collection policy. */
-  analyticsEnabled(): Promise<boolean>
-  /** @returns the pending notification, clearing it before another renderer can receive it. */
-  takeNotice(): Promise<WelcomeNotice | undefined>
-  /** @returns account state after starting a login attempt. */
-  startSignIn(): Promise<AccountView>
-  /** @param id - attempt to cancel. @returns the settled state. */
-  cancelSignIn(id: SignInAttemptId): Promise<AccountView>
-  /** @param id - current waiting attempt whose authorization URL is copied to the system clipboard. */
-  copySignInLink(id: SignInAttemptId): Promise<void>
-
-  /**
-   * Store the official provider's key before entering the workspace.
-   * @param value - validated, trimmed API key.
-   * @returns whether the write completed, without private error details.
-   */
-  saveApiKey(value: string): Promise<WelcomeSaveResult>
-  /**
-   * Enter the workspace without writing an onboarding-completion setting.
-   * @returns completion after the workspace opens.
-   */
+  /** Save a direct five-element intranet model and enter the workspace. */
+  saveDirectModel(input: WelcomeDirectModelInput): Promise<WelcomeActionResult>
+  /** Probe a direct intranet model with a minimal `max_tokens=1` request. */
+  probeDirectModel(input: WelcomeDirectModelInput): Promise<WelcomeProbeResult>
+  /** Connect outbound to an optional Xiaoxin Web hub, sync tiers, and enter the workspace. */
+  connectHub(input: WelcomeHubInput): Promise<WelcomeActionResult>
+  /** Probe an optional Xiaoxin Web hub outbound and list discovered model tiers. */
+  probeHub(input: WelcomeHubInput): Promise<WelcomeProbeResult>
+  /** Enter the workspace without saving a route during this launch. */
   skip(): Promise<void>
 }
 
-/** The renderer receives localized copy, login operations, and safe account snapshots. */
+/** Complete preload API exposed to the welcome renderer as `window.dshWelcome`. */
 export type WelcomeApi = DesktopLocale & WelcomeOperations & {
-  /** @param listener - safe account snapshot recipient. @returns subscription disposer. */
-  onAccountState(listener: (state: AccountView) => void): () => void
+  readonly intranet: IntranetWelcomeMessages
 }
 
-/** Authentication facts supplied at cold start or after a completed sign-out. */
+/** Configuration facts supplied at cold start. */
 export interface WelcomeAuthentication {
-  readonly loggedIn: boolean
+  /** True when at least one Xiaoxin direct model or connected Web hub is configured. */
+  readonly hasConfiguredRoute: boolean
+  /** True when at least one native `llm-pi-ai` provider credential is configured. */
   readonly hasApiKey: boolean
 }
 
 /**
- * Decide whether a startup or sign-out requires the welcome entry.
- * @param authentication - current account and independently stored API-key facts.
- * @returns true only when neither authentication route is configured.
+ * Decide whether startup requires the intranet welcome window.
+ * @param authentication - current intranet route and native `llm-pi-ai` key presence.
+ * @returns true only when neither a Xiaoxin route nor a native model key is configured.
  */
 export function needsWelcome(authentication: WelcomeAuthentication): boolean {
-  return !authentication.loggedIn && !authentication.hasApiKey
+  return !authentication.hasConfiguredRoute && !authentication.hasApiKey
 }

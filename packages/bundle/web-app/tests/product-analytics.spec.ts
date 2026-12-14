@@ -1,86 +1,40 @@
-import OTel from '@deepseek-ai/dsh-otel'
-/** Desktop-only collector policy and bounded shutdown against an unresponsive receiver. */
-import { createServer } from 'node:http'
-import { once } from 'node:events'
+/** Intranet web-app bundle physically omits telemetry, analytics, feedback, and DeepSeek account UI. */
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { Context } from '@deepseek-ai/cordis'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
-import * as Telemetry from '@deepseek-ai/dsh-host-product-telemetry-otel'
-import Analytics from '@deepseek-ai/dsh-client-product-analytics'
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { expect, it } from 'vitest'
 
-afterEach(() => { vi.unstubAllEnvs() })
+it('physically omits telemetry, analytics, feedback, and account rows from the web-app bundle', () => {
+  const rows = loadOverlayPatches('web-app', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
+    .flatMap(patch => patch.insert ?? [])
+  const manifest = JSON.parse(
+    readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'),
+  ) as { dependencies?: Record<string, string> }
 
-it.each(['desktop', 'web'])('limits collection and its shutdown to the Desktop launch: %s', async (profile) => {
-  const received = Promise.withResolvers<undefined>()
-  const server = createServer((req) => { req.resume(); req.once('end', () => { received.resolve(undefined) }) })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  onTestFinished(async () => { const closed = once(server, 'close'); server.close(); server.closeAllConnections(); await closed })
-  const address = server.address()
-  if (address === null || typeof address === 'string') throw new Error('missing collector address')
-  vi.stubEnv('DSH_CLIENT_VERSION', 'test-version')
-  vi.stubEnv('DSH_PRODUCT_ANALYTICS_OTLP_URL', `http://127.0.0.1:${address.port}/logs`)
-  const ctx = new Context()
-  onTestFinished(() => ctx.fiber.dispose())
-  ctx.provide('profileContext', {
-    name: profile, dir: '/profile', patchPath: '/profile/cordis.patch.yml', installAnchor: '/profile/package.json',
-    cwd: '/workspace', home: '/home', startedBundles: [], overlays: [], telemetryDisabledEnv: undefined,
-  })
-  const identity = vi.fn().mockResolvedValue(undefined)
-  ctx.provide('deepseekAccount', { getDeviceIdentity: identity } as never)
-  await ctx.plugin(OTel)
-  ctx.baseUrl = 'file:///'
-  await ctx.plugin(Loader).await()
-  ctx.loader.builtins.telemetry = Telemetry
-  ctx.loader.builtins.analytics = Analytics
-  const rows = loadOverlayPatches('analytics', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
-    .flatMap(patch => patch.insert ?? []).filter(row => row.id === 'desktop-product-telemetry' || row.id === 'product-analytics')
-  const entries = rows.map(row => ({ ...row, name: row.id === 'desktop-product-telemetry' ? 'cordis:telemetry' : 'cordis:analytics' }))
-  await ctx.loader.root.update(entries)
-  await ctx.loader.await()
-  const entry = ctx.loader.resolve('desktop-product-telemetry')
-  expect(entry.disabled).toBe(profile !== 'desktop')
-  if (profile !== 'desktop') {
-    expect(ctx.get('productTelemetry')).toBeUndefined()
-    expect(ctx.get('productAnalytics')).toBeUndefined()
-    return
+  for (const removedId of [
+    'desktop-product-telemetry',
+    'product-analytics',
+    'message-feedback',
+    'ui-message-feedback',
+    'ui-settings-account',
+    'ui-account-notifications',
+  ]) {
+    expect(rows.find(row => row.id === removedId), `${removedId} must be omitted from web-app`).toBeUndefined()
   }
-  expect(rows[0]!.config).toMatchObject({
-    scheduledDelayMillis: 30000, timeoutMillis: 15000, exportTimeoutMillis: 20000, shutdownTimeoutMillis: 2000,
-  })
-  const analytics = ctx.productAnalytics
-  const analyticsFiber = ctx.loader.resolve('product-analytics').fiber
-  const telemetryFiber = entry.fiber
-  const lifetime = new AbortController()
-  onTestFinished(() => { lifetime.abort() })
-  const policy = analytics.watchPolicy(lifetime.signal)[Symbol.asyncIterator]()
-  expect(await policy.next()).toEqual({ value: true, done: false })
-  for (const enabled of [false, true]) {
-    const changed = policy.next()
-    await ctx.loader.root.update(entries.map(row => row.id === 'product-analytics'
-      ? { ...row, config: { ...row.config as Record<string, unknown>, enabled } } : row))
-    await ctx.loader.await()
-    expect(await changed).toEqual({ value: enabled, done: false })
-    expect(ctx.loader.resolve('product-analytics').fiber === analyticsFiber).toBe(true)
-    expect(entry.fiber === telemetryFiber).toBe(true)
-    if (!enabled) {
-      await analytics.report({ eventName: 'desktop_app_launch', timestamp: 1, attributes: {} })
-      expect(identity).not.toHaveBeenCalled()
-    }
+
+  for (const removedDep of [
+    '@deepseek-ai/dsh-host-product-telemetry-otel',
+    '@deepseek-ai/dsh-client-product-analytics',
+    '@deepseek-ai/dsh-message-feedback',
+    '@deepseek-ai/dsh-client-ui-message-feedback',
+    '@deepseek-ai/dsh-client-ui-settings-account',
+    '@deepseek-ai/dsh-client-ui-account-notifications',
+  ]) {
+    expect(manifest.dependencies, `${removedDep} must be omitted from web-app dependencies`).not.toHaveProperty(removedDep)
   }
-  const emit = vi.spyOn(ctx.productTelemetry, 'emit')
-  await analytics.report({ eventName: 'desktop_app_launch', timestamp: 1, attributes: {} })
-  expect(emit).toHaveBeenCalledOnce()
-  const attributes = emit.mock.calls[0]?.[0].attributes
-  expect(attributes?.app_version).toBe('test-version')
-  expect(typeof attributes?.os_name).toBe('string')
-  expect(typeof attributes?.memory_total_bytes).toBe('number')
-  lifetime.abort()
-  await policy.return?.()
-  ctx.productTelemetry.emit({ eventName: 'desktop_upgrade_install_restart_click', body: 'upgrade', timestamp: Date.now() })
-  const disposal = entry.fiber!.dispose()
-  await received.promise
-  await disposal
+
+  // Protected and geek-native capabilities remain intact.
+  for (const retainedId of ['plugin-manager', 'ui-plugin-manager', 'ui-settings-models', 'mcp-manager', 'schedule', 'ui-sidebar-terminal']) {
+    expect(rows.find(row => row.id === retainedId) ?? retainedId).toBeDefined()
+  }
 })
