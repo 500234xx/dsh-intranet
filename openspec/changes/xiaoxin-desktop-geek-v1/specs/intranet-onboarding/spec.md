@@ -3,11 +3,11 @@
 ## MODIFIED Requirements
 
 ### Requirement: Three-Field Intranet Welcome Configuration Page
-The desktop welcome flow SHALL offer two tabs—Direct Intranet Model (default, starting with model name prefilled `qwen38-27b`, API URL, and Key, plus an expandable advanced drawer) and Connect Xiaoxin Web Hub (hub URL + `ak-*` key)—SHALL prefill zero URLs or keys in source or installer, and SHALL remove all DeepSeek login and official API key controls.
+The desktop welcome flow SHALL offer two tabs—Direct Intranet Model (default, starting with empty model name, API URL, and Key inputs, plus an expandable advanced drawer) and Connect Xiaoxin Web Hub (hub URL + `ak-*` key)—SHALL prefill zero model names, URLs, or keys in source or installer, and SHALL remove all DeepSeek login and official API key controls.
 
 #### Scenario: First launch on an unconfigured machine
 - **WHEN** the user launches the intranet desktop application with neither a configured direct intranet model nor a connected Xiaoxin Web hub
-- **THEN** the application displays the two-tab welcome page defaulting to Direct Intranet Model (model name prefilled `qwen38-27b`, API URL, Key, and expandable advanced drawer) with zero DeepSeek login or official API key controls
+- **THEN** the application displays the two-tab welcome page defaulting to Direct Intranet Model (with empty model name, API URL, Key inputs, and expandable advanced drawer) with zero DeepSeek login or official API key controls
 
 #### Scenario: Subsequent launch after intranet provider is configured
 - **WHEN** the user relaunches the application after saving a direct intranet model or connecting a Xiaoxin Web hub

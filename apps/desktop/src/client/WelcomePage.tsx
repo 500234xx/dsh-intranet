@@ -13,8 +13,6 @@ type ProtocolValue = WelcomeDirectModelInput['protocol']
 type UrlModeValue = WelcomeDirectModelInput['urlMode']
 type AuthModeValue = WelcomeDirectModelInput['authMode']
 
-const DEFAULT_MODEL_ID = 'qwen38-27b'
-
 function parseExtraBody(raw: string): { ok: true; value?: Readonly<Record<string, unknown>> } | { ok: false } {
   const trimmed = raw.trim()
   if (trimmed === '') return { ok: true }
@@ -36,7 +34,7 @@ function parseExtraBody(raw: string): { ok: true; value?: Readonly<Record<string
 export function Welcome({ api }: { api: WelcomeApi }) {
   const { intranet: copy } = api
   const [tab, setTab] = useState<WelcomeTab>('direct')
-  const [modelId, setModelId] = useState(DEFAULT_MODEL_ID)
+  const [modelId, setModelId] = useState('')
   const [endpointUrl, setEndpointUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [advancedOpen, setAdvancedOpen] = useState(false)

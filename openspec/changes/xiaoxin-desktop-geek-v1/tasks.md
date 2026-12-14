@@ -22,7 +22,7 @@
 
 ## 4. 双模内网欢迎页与「内网模型与服务」设置面板（Issue `#2`）
 
-- [x] 4.1 改造 `apps/desktop/src/{welcome-api,welcome-backend,welcome-window}.ts` 与 `apps/desktop/renderer/welcome.{html,css}`：彻底剥离 `deepseek-account`、`account-backend.ts` 与 `product-analytics`；将 `needsWelcome` 改为检查内网直连模型或已连通底座配置（或已有可用 `llm-pi-ai` 凭据）；实现「直连内网模型」（默认三框预填 `qwen38-27b` + 可展开 5 要素高级抽屉 + 测活）与「连接渝电小信底座」（URL + `ak-*` + 测活同步模型池）双页签及「跳过」入口，确保源码与安装包零预填地址/密钥。
+- [x] 4.1 改造 `apps/desktop/src/{welcome-api,welcome-backend,welcome-window}.ts` 与 `apps/desktop/renderer/welcome.{html,css}`：彻底剥离 `deepseek-account`、`account-backend.ts` 与 `product-analytics`；将 `needsWelcome` 改为检查内网直连模型或已连通底座配置（或已有可用 `llm-pi-ai` 凭据）；实现「直连内网模型」（默认三框全部留空不预填 + 可展开 5 要素高级抽屉 + 测活）与「连接渝电小信底座」（URL + `ak-*` + 测活同步模型池）双页签及「跳过」入口，确保源码与安装包零预填模型名/地址/密钥。
 - [x] 4.2 实现冷启动幂等默认设置初始化：在全新 `$DSH_HOME` 自动预确认 `ui-settings-general.welcomeNoticeVersion`、关闭 `ui-settings-models.credentialOnboarding` 并默认 `ui-chat.transcriptView: 'compact'`，且绝不覆写用户已有配置。
 - [x] 4.3 在 `packages/intranet/xiaoxin-desktop/` Client face 实现「设置 → 内网模型与服务」面板：支持 5 要素内网模型增删改/一键测活/设为默认、可选连接「渝电小信 Web 底座」并一键同步模型池（保留用户自建直连模型），以及本机直连单点服务（OCR / 语音 / 文档转换 / 知识库 Token）配置；全部可见文案走 locale 字典并通过 `verify-client-ui-i18n`，同时保持上游原生 `Settings -> Models` 完整可用。
 - [x] 4.4 补充 `welcome-backend`、`needsWelcome`、冷启动幂等初始化与设置面板交互单元测试，跑通 `vitest` 与 `verify-client-ui-i18n`。

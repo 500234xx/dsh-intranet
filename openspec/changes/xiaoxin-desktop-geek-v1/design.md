@@ -42,7 +42,7 @@
 - **方案**：
   - 修改 `apps/desktop/src/welcome-api.ts`、`welcome-backend.ts`、`welcome-window.ts` 与 `apps/desktop/renderer/welcome.{html,css}`：彻底剥离 `deepseek-account`、`account-backend.ts` 与 `product-analytics` 依赖；
   - 欢迎页显示条件改为：`needsWelcome` 仅检查是否存在已就绪的内网直连模型或已连通的云端底座配置（或用户已有任意可用的 `llm-pi-ai` provider 凭据），不再检查 DeepSeek 登录态；
-  - 欢迎页提供两页签：默认「直连内网模型」（模型名默认 `qwen38-27b`、API 地址、Key 原样透传，展开「高级」可配协议/精确路径/自定义 Header/`extra_body`，支持一键测活）与「连接渝电小信底座」（底座地址 + `ak-*` 密钥，支持一键测活并同步底座模型池）；支持「跳过（稍后在设置配）」。
+  - 欢迎页提供两页签：默认「直连内网模型」（模型名、API 地址、Key 均默认留空不预填，Key 原样透传，展开「高级」可配协议/精确路径/自定义 Header/`extra_body`，支持一键测活）与「连接渝电小信底座」（底座地址 + `ak-*` 密钥，支持一键测活并同步底座模型池）；支持「跳过（稍后在设置配）」。
   - 启动期自动写入 `ui-settings-general.welcomeNoticeVersion`、`ui-settings-models.credentialOnboarding: false` 与默认 `ui-chat.transcriptView: 'compact'`（仅首次初始化，绝不覆盖用户已改配置）。
 
 ### 决策 4：公网模块物理删除与极客原生能力保护边界

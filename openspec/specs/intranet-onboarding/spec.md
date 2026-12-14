@@ -7,11 +7,11 @@
 ## Requirements
 
 ### Requirement: Three-Field Intranet Welcome Configuration Page
-The desktop application SHALL repurpose the native welcome flow into a three-field intranet configuration page containing only model name (prefilled with `qwen38-27b` and editable), API base URL, and Key, SHALL NOT prefill any API base URL or Key in source code or installer artifacts, and SHALL remove DeepSeek login and official DeepSeek API key entry points from the welcome page.
+The desktop application SHALL repurpose the native welcome flow into a three-field intranet configuration page containing only model name, API base URL, and Key (all starting blank with zero prefilled values in source code or installer artifacts), and SHALL remove DeepSeek login and official DeepSeek API key entry points from the welcome page.
 
 #### Scenario: First launch on an unconfigured machine
 - **WHEN** the user launches the intranet desktop application with any of intranet model name, API base URL, or Key missing
-- **THEN** the application displays the intranet configuration page with only model name (prefilled `qwen38-27b`), API base URL, and Key inputs, without DeepSeek login or official API key controls
+- **THEN** the application displays the intranet configuration page with empty model name, API base URL, and Key inputs, without DeepSeek login or official API key controls
 
 #### Scenario: Subsequent launch after intranet provider is configured
 - **WHEN** the user relaunches the application after saving a complete intranet provider configuration

@@ -44,20 +44,26 @@ function mount(language = 'zh-CN') {
 }
 
 describe('desktop intranet welcome presentation', () => {
-  it('defaults to direct intranet model tab with qwen38-27b modelId and zero prefilled URLs or keys', () => {
+  it('defaults to direct intranet model tab with zero prefilled modelId, URL, or key', () => {
     const { api } = mount('zh-CN')
     expect(document.documentElement.lang).toBe('zh-CN')
     expect(document.title).toBe(api.intranet.windowTitle)
     const modelInput = document.querySelector<HTMLInputElement>('#direct-model-id')!
     const urlInput = document.querySelector<HTMLInputElement>('#direct-endpoint-url')!
     const keyInput = document.querySelector<HTMLInputElement>('#direct-api-key')!
-    expect(modelInput.value).toBe('qwen38-27b')
+    expect(modelInput.value).toBe('')
     expect(urlInput.value).toBe('')
     expect(keyInput.value).toBe('')
+
+    fireEvent.submit(document.querySelector('#direct-form')!)
+    expect(document.querySelector('#welcome-error')?.textContent).toBe(api.intranet.errModelRequired)
   })
 
   it('expands five-element advanced drawer, probes, and submits direct model config', async () => {
     const { spies } = mount('zh-CN')
+    fireEvent.change(document.querySelector('#direct-model-id')!, {
+      target: { value: 'intranet-llm-32b' },
+    })
     fireEvent.change(document.querySelector('#direct-endpoint-url')!, {
       target: { value: 'http://intranet-llm.local/api/llm' },
     })
@@ -75,8 +81,8 @@ describe('desktop intranet welcome presentation', () => {
       expect(document.querySelector('#welcome-probe')?.textContent).toContain('OK (14ms)')
     })
     expect(spies.probeDirectModel).toHaveBeenCalledWith({
-      displayName: 'qwen38-27b',
-      modelId: 'qwen38-27b',
+      displayName: 'intranet-llm-32b',
+      modelId: 'intranet-llm-32b',
       protocol: 'openai-completions',
       urlMode: 'exact',
       endpointUrl: 'http://intranet-llm.local/api/llm',
@@ -124,6 +130,9 @@ describe('desktop intranet welcome presentation', () => {
     const probeResult: WelcomeProbeResult = { ok: false, latencyMs: 5, message: 'Unreachable' }
     spies.probeDirectModel.mockResolvedValueOnce(probeResult)
 
+    fireEvent.change(document.querySelector('#direct-model-id')!, {
+      target: { value: 'intranet-llm-32b' },
+    })
     fireEvent.change(document.querySelector('#direct-endpoint-url')!, {
       target: { value: 'http://intranet-llm.local/v1' },
     })

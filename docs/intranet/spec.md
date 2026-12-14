@@ -28,8 +28,8 @@
 
 ## 三、内网配置页规格（由欢迎页改造，对应 Issue `#2`）
 
-1. **零预置敏感值**：代码与安装包不预置任何内网 API 地址或 Key。
-2. **极简三输入框**：页面仅提供三个输入框——**模型名**（预填 `qwen38-27b`，可修改）、**API 地址**（示例 `http://<ip>:19000/lmp-cloud-ias-server/api/llm`，运行时由 DSH 自动拼接 `/chat/completions`）与 **Key**。
+1. **零预置与零默认预填**：代码与安装包不预置任何内网模型名、API 地址或 Key，首次打开全部输入框默认留空。
+2. **极简三输入框**：页面默认提供三个留空输入框——**模型名**、**API 地址**（示例 `http://<ip>:19000/lmp-cloud-ias-server/api/llm`，标准模式下由 DSH 自动拼接 `/chat/completions`，也可展开高级五要素切为精确完整路径）与 **Key**。
 3. **Authorization 头原样透传**：用户填入的 Key 即 `Authorization` 请求头的完整值（是否携带 `Bearer ` 由用户自行填写），写入 provider 的 `headers.Authorization` 原样发出且覆盖默认 `Bearer` 拼装，程序不自动追加前缀。
 4. **写入与落盘行为**：保存后写入自定义 provider `intranet`（`api: openai-completions`，默认 `contextWindow: 200000`、`maxTokens: 100000`，配置页不展示这两项但设置页可改），并将其设为默认模型（`agent-default-model`），随后进入主界面；后续在设置页可继续修改这三项；Key 仅保存在用户本机 DSH 配置或原生 `credentials` 中，绝不入库。
 5. **展示触发条件**：当且仅当内网 provider 未配齐（模型名、API 地址、Key 任一为空）时展示内网配置页；不再检查 DeepSeek 登录态或 `apiKeyEnv`。
