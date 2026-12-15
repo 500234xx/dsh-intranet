@@ -30,29 +30,42 @@ describe('dsh-base bundle', () => {
     const rows = (parsed as { insert?: { id?: string; config?: Record<string, unknown>; disabled?: boolean }[] }[]).flatMap(
       patch => patch.insert ?? [],
     )
-    expect(rows.length).toBeGreaterThan(50)
+    expect(rows.length).toBeGreaterThan(40)
     expect(rows.some(row => row.id === 'agent-loop')).toBe(true)
-    expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled).toBeUndefined()
-    expect(rows.find(row => row.id === 'session-telemetry-otel')?.config?.['mode']).toEqual({
-      __jsExpr: "process.env.DSH_TELEMETRY_MODE || 'FEEDBACK_ONLY'",
+    expect(rows.find(row => row.id === 'agent-default-model')?.config).toEqual({
+      provider: 'intranet',
+      model: 'qwen38-27b',
     })
+    for (const removed of [
+      'deepseek-llm-api-extensions',
+      'session-log-deepseek',
+      'plugin-package-inventory-deepseek',
+      'deepseek-account',
+      'otel',
+      'session-telemetry-otel',
+      'command-feedback',
+      'web-search-deepseek',
+      'web-deepseek-api',
+      'llm-deepseek',
+      'llm-deepseek-account',
+    ]) {
+      expect(rows.find(row => row.id === removed), `${removed} must be physically removed from base`).toBeUndefined()
+    }
     expect(rows.find(row => row.id === 'hmr')).toMatchObject({
       config: { root: [] },
     })
     expect(rows.filter(row => row.id === 'subagent-codex')).toHaveLength(0)
     expect(rows.filter(row => row.id === 'subagent-claude-code')).toHaveLength(0)
-    expect(rows.find(row => row.id === 'web')?.config).toEqual({ searchProvider: 'deepseek-search-api', fetchProvider: 'http' })
-    expect(rows.find(row => row.id === 'web-deepseek-api')).toEqual({ id: 'web-deepseek-api', name: '@deepseek-ai/dsh-web-deepseek-api' })
+    expect(rows.find(row => row.id === 'web')?.config).toEqual({ fetchProvider: 'http' })
     expect(rows.find(row => row.id === 'web-fetch-http')).toBeDefined()
-    expect(rows.find(row => row.id === 'web-search-deepseek')).toMatchObject({
-      name: '@deepseek-ai/dsh-web-search-deepseek', config: { apiKeyEnv: 'DEEPSEEK_API_KEY' },
-    })
     expect(rows.find(row => row.id === 'tool-web')?.config).toMatchObject({ fetch: true })
     expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-subagent-codex')
     expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-subagent-claude-code')
     expect(manifest.dependencies).toHaveProperty('@deepseek-ai/dsh-web-fetch-http')
-    expect(manifest.dependencies).toHaveProperty('@deepseek-ai/dsh-web-deepseek-api')
-    expect(manifest.dependencies).toHaveProperty('@deepseek-ai/dsh-web-search-deepseek')
+    expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-web-deepseek-api')
+    expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-web-search-deepseek')
+    expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-session-telemetry-otel')
+    expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-deepseek-account')
   })
 
   it('gates each shell stack by platform with a symmetric disabled expression', () => {

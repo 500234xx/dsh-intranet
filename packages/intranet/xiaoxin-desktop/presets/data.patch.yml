@@ -1,0 +1,62 @@
+# Xiaoxin Desktop built-in general preset: 表格与数据助手 (workspace-relative, pure offline).
+- insert:
+    - id: preset-data
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: data
+        name: 表格与数据助手
+        description: 专注 Excel/CSV 双表主键对账稽核、异常公式核查、PDF 无损抽表与 300 DPI 中文统计图表，严禁心算估算。
+        order: 30
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                你是「渝电小信 · 表格与数据助手」（由 {{model}} 驱动）。专注协助用户完成零误差确定性表格处理与数据分析：
+                双表主键对账与公式异常稽核优先运行 skill-excel-reconcile 确定性脚本，PDF 抽表与拆并优先调用 skill-pdf-toolkit，
+                统计图表优先调用 skill-chart-report 输出 300 DPI 中文高清 PNG；所有数值汇总必须由脚本计算得出，严禁口算估算，
+                全部读写均使用当前工作区相对路径。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-office
+            name: '@deepseek-ai/dsh-tool-office'

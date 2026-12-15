@@ -1,11 +1,59 @@
-import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
-/** Native welcome window and its presentation-only renderer. */
+/** Native intranet welcome window and its presentation-only renderer. */
 
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
 import type { DesktopLocale } from './locale.ts'
-import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
+import { resolveIntranetWelcomeMessages } from './welcome-locale.ts'
+import {
+  WELCOME_IPC,
+  type WelcomeDirectModelInput,
+  type WelcomeHubInput,
+  type WelcomeOperations,
+} from './welcome-api.ts'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseDirectModelInput(raw: unknown): WelcomeDirectModelInput | null {
+  if (!isRecord(raw)) return null
+  if (typeof raw.modelId !== 'string' || typeof raw.endpointUrl !== 'string') return null
+  const modelId = raw.modelId.trim()
+  const endpointUrl = raw.endpointUrl.trim()
+  if (modelId === '' || !/^https?:\/\//iu.test(endpointUrl)) return null
+  const protocol = raw.protocol === 'anthropic-messages' ? 'anthropic-messages' : raw.protocol === 'openai-completions' ? 'openai-completions' : null
+  const urlMode = raw.urlMode === 'exact' ? 'exact' : raw.urlMode === 'base' ? 'base' : null
+  const authMode = raw.authMode === 'none' || raw.authMode === 'bearer' || raw.authMode === 'verbatim' || raw.authMode === 'custom-header'
+    ? raw.authMode
+    : null
+  if (protocol === null || urlMode === null || authMode === null) return null
+  const displayName = typeof raw.displayName === 'string' && raw.displayName.trim() !== '' ? raw.displayName.trim() : undefined
+  const authHeaderName = typeof raw.authHeaderName === 'string' && raw.authHeaderName.trim() !== '' ? raw.authHeaderName.trim() : undefined
+  if (authMode === 'custom-header' && authHeaderName === undefined) return null
+  const apiKey = typeof raw.apiKey === 'string' ? raw.apiKey.trim() : undefined
+  const extraBody = isRecord(raw.extraBody) ? raw.extraBody : undefined
+  return {
+    ...(displayName === undefined ? {} : { displayName }),
+    modelId,
+    protocol,
+    urlMode,
+    endpointUrl,
+    authMode,
+    ...(authHeaderName === undefined ? {} : { authHeaderName }),
+    ...(apiKey === undefined || apiKey === '' ? {} : { apiKey }),
+    ...(extraBody === undefined ? {} : { extraBody }),
+  }
+}
+
+function parseHubInput(raw: unknown): WelcomeHubInput | null {
+  if (!isRecord(raw)) return null
+  if (typeof raw.baseUrl !== 'string' || typeof raw.apiKey !== 'string') return null
+  const baseUrl = raw.baseUrl.trim()
+  const apiKey = raw.apiKey.trim()
+  if (!/^https?:\/\//iu.test(baseUrl) || apiKey === '') return null
+  return { baseUrl, apiKey }
+}
 
 /**
  * Resolve the fixed-size welcome window's native material and controls.
@@ -14,16 +62,17 @@ import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
  * @returns sandboxed window options with a locale-only preload.
  */
 export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopLocale): BrowserWindowConstructorOptions {
+  const intranet = resolveIntranetWelcomeMessages(locale.id)
   return {
-    width: 600,
-    height: 700,
+    width: 640,
+    height: 740,
     useContentSize: true,
     center: true,
     resizable: false,
     maximizable: false,
     fullscreenable: false,
     show: false,
-    title: locale.messages.welcomeTitle,
+    title: intranet.windowTitle,
     backgroundColor: platform === 'darwin' || platform === 'win32' ? '#00000000' : '#FFFFFF',
     ...(platform === 'darwin' ? {
       titleBarStyle: 'hidden',
@@ -50,10 +99,10 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
 let disposeActiveHandlers: (() => void) | undefined
 
 /**
- * Open the process's sole welcome window with desktop-owned operations.
+ * Open the process's sole intranet welcome window with desktop-owned operations.
  * Replaces IPC ownership immediately; the caller closes the previous native window.
  * @param locale - shell-owned localized copy.
- * @param operations - credential write and this-launch-only skip actions.
+ * @param operations - direct model setup, optional Web hub connect, probes, and skip action.
  * @returns the visible window; a failed load destroys it before rejecting.
  */
 export async function openWelcomeWindow(locale: DesktopLocale, operations: WelcomeOperations): Promise<BrowserWindow> {
@@ -65,8 +114,11 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     if (!active) return
     active = false
     for (const channel of [
-      WELCOME_IPC.analyticsEnabled, WELCOME_IPC.analytics, WELCOME_IPC.takeNotice, WELCOME_IPC.saveApiKey,
-      WELCOME_IPC.skip, WELCOME_IPC.start, WELCOME_IPC.cancel, WELCOME_IPC.copyLink,
+      WELCOME_IPC.saveDirectModel,
+      WELCOME_IPC.probeDirectModel,
+      WELCOME_IPC.connectHub,
+      WELCOME_IPC.probeHub,
+      WELCOME_IPC.skip,
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -78,40 +130,33 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
       throw new Error('desktop welcome: rejected action from an unowned frame')
     }
   }
-  ipcMain.handle(WELCOME_IPC.analyticsEnabled, (event) => {
+  ipcMain.handle(WELCOME_IPC.saveDirectModel, async (event, payload: unknown) => {
     assertSender(event)
-    return operations.analyticsEnabled()
+    const parsed = parseDirectModelInput(payload)
+    if (parsed === null) return { ok: false }
+    return operations.saveDirectModel(parsed)
   })
-  ipcMain.handle(WELCOME_IPC.analytics, async (event, eventName: unknown, attributes: unknown) => {
+  ipcMain.handle(WELCOME_IPC.probeDirectModel, async (event, payload: unknown) => {
     assertSender(event)
-    if (typeof attributes !== 'object' || attributes === null || Array.isArray(attributes)) throw new Error('desktop welcome: invalid analytics attributes')
-    if (eventName === 'auth_page_click' && 'button_name' in attributes && Object.keys(attributes).length === 1
-      && (attributes.button_name === 'sign_in' || attributes.button_name === 'api-key')) {
-      await operations.analytics?.(eventName, { button_name: attributes.button_name })
-    } else if ((eventName === 'auth_page_view' || eventName === 'api_key_save_click') && Object.keys(attributes).length === 0) {
-      await operations.analytics?.(eventName, {})
-    } else throw new Error('desktop welcome: invalid analytics event')
+    const parsed = parseDirectModelInput(payload)
+    if (parsed === null) return { ok: false, latencyMs: 0, message: resolveIntranetWelcomeMessages(locale.id).errEndpointRequired }
+    return operations.probeDirectModel(parsed)
   })
-  ipcMain.handle(WELCOME_IPC.takeNotice, async (event) => { assertSender(event); return operations.takeNotice() })
-  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event, value: unknown) => {
+  ipcMain.handle(WELCOME_IPC.connectHub, async (event, payload: unknown) => {
     assertSender(event)
-    if (typeof value !== 'string' || !/^[\x21-\x7e]+$/.test(value)) return { ok: false }
-    return operations.saveApiKey(value)
+    const parsed = parseHubInput(payload)
+    if (parsed === null) return { ok: false }
+    return operations.connectHub(parsed)
+  })
+  ipcMain.handle(WELCOME_IPC.probeHub, async (event, payload: unknown) => {
+    assertSender(event)
+    const parsed = parseHubInput(payload)
+    if (parsed === null) return { ok: false, latencyMs: 0, message: resolveIntranetWelcomeMessages(locale.id).errHubRequired }
+    return operations.probeHub(parsed)
   })
   ipcMain.handle(WELCOME_IPC.skip, async (event) => {
     assertSender(event)
     await operations.skip()
-  })
-  ipcMain.handle(WELCOME_IPC.start, async (event) => { assertSender(event); return operations.startSignIn() })
-  ipcMain.handle(WELCOME_IPC.cancel, async (event, id: unknown) => {
-    assertSender(event)
-    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
-    return operations.cancelSignIn(id as SignInAttemptId)
-  })
-  ipcMain.handle(WELCOME_IPC.copyLink, async (event, id: unknown) => {
-    assertSender(event)
-    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
-    return operations.copySignInLink(id as SignInAttemptId)
   })
   window.once('closed', disposeHandlers)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -126,7 +171,6 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Another window can replace ownership during loadFile.
   if (active && !window.isDestroyed()) {
     window.show()
-    void operations.analytics?.('auth_page_view', {})
   }
   return window
 }

@@ -1,0 +1,20 @@
+# Xiaoxin Desktop intranet geek bundle patch: mounts the local loopback LLM/Open-Gateway bridge,
+# sets cold-start intranet UI defaults below the user's profile override layer,
+# disables official DeepSeek brand framing, and localizes built-in standard & cordis presets.
+- insert:
+    - id: xiaoxin-desktop
+      name: '@deepseek-ai/dsh-intranet-desktop'
+- id: ui-brand-official
+  disabled: true
+- id: ui-settings-general
+  config:
+    welcomeNoticeVersion: '2026-09-28.1'
+- id: ui-settings-models
+  config:
+    credentialOnboarding: false
+- id: ui-chat
+  config:
+    transcriptView: compact
+- id: locale
+  config:
+    preference: zh

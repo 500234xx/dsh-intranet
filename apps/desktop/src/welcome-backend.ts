@@ -1,39 +1,84 @@
-import type { ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
-/** Native welcome operations using the shared Web authentication and RPC APIs. */
+/** Native intranet welcome operations using authenticated Host HTTP and RPC APIs. */
 
 import { randomUUID } from 'node:crypto'
-import { desktopAccountBackend, type DesktopAccountBackend } from './account-backend.ts'
+import type {
+  WelcomeActionResult,
+  WelcomeDirectModelInput,
+  WelcomeHubInput,
+  WelcomeProbeResult,
+} from './welcome-api.ts'
 
-/** Metadata needed before the native entry or workspace becomes visible. */
+const LOCAL_BRIDGE_TOKEN_ENV = 'XIAOXIN_LOCAL_BRIDGE_TOKEN'
+
+/** Metadata needed before the native intranet welcome window or workspace becomes visible. */
 export interface WelcomeState {
-  readonly loggedIn: boolean
+  /** True when at least one Xiaoxin direct model or connected Web hub is configured. */
+  readonly hasConfiguredRoute: boolean
+  /** True when at least one native `llm-pi-ai` provider credential is configured. */
   readonly hasApiKey: boolean
-  readonly writable: boolean
   readonly localePreference: string | null
   /** Effective Host theme preference; absent or invalid optional theme settings use system appearance. */
   readonly themePreference: 'light' | 'dark' | 'system'
 }
 
-/** Narrow operations available to the native welcome flow. */
+/** Narrow operations available to the native intranet welcome flow. */
 export interface DesktopWelcomeBackend {
-  /** @returns the current Host policy; every read observes live configuration. */
-  analyticsEnabled(): Promise<boolean>
-  readonly account: DesktopAccountBackend
-  /** @param event - desktop-owned fields. @returns after local Host intake. */
-  report(event: ProductEvent): Promise<void>
-  /** @returns Configured-key presence and the shared language and theme preferences, without credential values. */
+  /** @returns Intranet route presence, native provider key presence, and shared language/theme preferences. */
   read(): Promise<WelcomeState>
-  /** @returns The saved UI language without account or provider requests. */
+  /** @returns The saved UI language without model provider or intranet route requests. */
   readLocalePreference(): Promise<string | null>
   /**
-   * @param apiKey - User-entered official provider key.
-   * @returns A safe write outcome without provider diagnostics.
+   * Persist a five-element direct intranet model as the default route via `/api/xiaoxin-desktop/models/upsert`.
+   * @param input - user-entered direct intranet model parameters.
+   * @returns safe write outcome without credential values.
    */
-  save(apiKey: string): Promise<{ ok: boolean }>
+  saveDirectModel(input: WelcomeDirectModelInput): Promise<WelcomeActionResult>
+  /**
+   * Probe a direct intranet model endpoint with a minimal `max_tokens=1` request.
+   * @param input - user-entered direct intranet model parameters.
+   * @returns probe outcome with latency and human-readable status message.
+   */
+  probeDirectModel(input: WelcomeDirectModelInput): Promise<WelcomeProbeResult>
+  /**
+   * Save and sync an optional outbound Xiaoxin Web hub connection via `/api/xiaoxin-desktop/hub/save`.
+   * @param input - Web hub URL and `ak-*` key.
+   * @returns safe write outcome without credential values.
+   */
+  connectHub(input: WelcomeHubInput): Promise<WelcomeActionResult>
+  /**
+   * Probe an optional Xiaoxin Web hub outbound and list discovered model tiers.
+   * @param input - Web hub URL and `ak-*` key.
+   * @returns probe outcome including discovered shared model tiers on success.
+   */
+  probeHub(input: WelcomeHubInput): Promise<WelcomeProbeResult>
 }
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseProbeResult(payload: unknown): WelcomeProbeResult {
+  if (!record(payload)) {
+    return { ok: false, latencyMs: 0, message: 'Host returned an invalid probe payload' }
+  }
+  const ok = payload.ok === true
+  const latencyMs = typeof payload.latencyMs === 'number' && Number.isFinite(payload.latencyMs) ? payload.latencyMs : 0
+  const message = typeof payload.message === 'string' && payload.message !== ''
+    ? payload.message
+    : typeof payload.error === 'string' && payload.error !== ''
+      ? payload.error
+      : ok ? 'OK' : 'Probe failed'
+  const status = typeof payload.status === 'number' ? payload.status : undefined
+  const models = Array.isArray(payload.models)
+    ? payload.models.filter((item): item is string => typeof item === 'string')
+    : undefined
+  return {
+    ok,
+    latencyMs,
+    message,
+    ...(status === undefined ? {} : { status }),
+    ...(models === undefined ? {} : { models }),
+  }
 }
 
 /**
@@ -41,7 +86,7 @@ function record(value: unknown): value is Record<string, unknown> {
  * @param hostUrl - URL of the running Desktop Host; only its origin is used.
  * @param cookie - Cookie header returned by `authenticateWebHost` for this Host.
  * @param send - HTTP client for Host requests.
- * @returns metadata reads and write-only credential operations over standard RPC.
+ * @returns metadata reads and intranet model/hub setup operations over authenticated Host endpoints.
  */
 export function connectDesktopWelcome(
   hostUrl: string,
@@ -49,6 +94,7 @@ export function connectDesktopWelcome(
   send: (input: string, init?: RequestInit) => Promise<Response> = fetch,
 ): DesktopWelcomeBackend {
   const origin = new URL(hostUrl).origin
+
   const invoke = async (
     request: { namespace: string; method: string; args: Record<string, unknown> },
     signal?: AbortSignal,
@@ -56,7 +102,9 @@ export function connectDesktopWelcome(
     const rpcId = randomUUID()
     const method = `${request.namespace}/${request.method}`
     const response = await send(new URL(`/api/${method}`, origin).href, {
-      method: 'POST', redirect: 'error', ...(signal === undefined ? {} : { signal }),
+      method: 'POST',
+      redirect: 'error',
+      ...(signal === undefined ? {} : { signal }),
       headers: { 'content-type': 'application/json', cookie },
       body: JSON.stringify({ type: 'client-request', rpcId, method, payload: { args: request.args } }),
     })
@@ -68,25 +116,33 @@ export function connectDesktopWelcome(
     }
     return envelope.result.value
   }
-  const account = desktopAccountBackend(origin, invoke, cookie)
-  const settingsAndReference = async () => {
-    const settings = await invoke({ namespace: 'settings', method: 'describe', args: {} })
-    if (!record(settings) || !Array.isArray(settings.namespaces)) throw new Error('desktop welcome: missing settings namespaces')
-    const official: unknown = settings.namespaces.find((item: unknown) => record(item) && item.ns === 'llm-deepseek')
-    if (official === undefined) return { settings: { namespaces: settings.namespaces }, ref: undefined }
-    if (!record(official) || !record(official.value) || typeof official.value.apiKeyEnv !== 'string') {
-      throw new Error('desktop welcome: missing official DeepSeek credential reference')
+
+  const postXiaoxin = async (path: string, body: Record<string, unknown>): Promise<{ status: number; ok: boolean; payload: unknown }> => {
+    const response = await send(new URL(path, origin).href, {
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify(body),
+    })
+    let payload: unknown = null
+    try {
+      payload = await response.json()
+    } catch {
+      payload = null
     }
-    return { settings: { namespaces: settings.namespaces }, ref: official.value.apiKeyEnv }
+    return { status: response.status, ok: response.ok, payload }
   }
+
   const localePreference = (namespaces: unknown[]): string | null => {
     const locale: unknown = namespaces.find((item: unknown) => record(item) && item.ns === 'locale')
+    if (locale === undefined) return null
     if (!record(locale) || !record(locale.value)
       || (locale.value.preference !== undefined && typeof locale.value.preference !== 'string')) {
       throw new Error('desktop welcome: invalid locale preference')
     }
     return locale.value.preference ?? null
   }
+
   const themePreference = (namespaces: unknown[]): WelcomeState['themePreference'] => {
     const theme = namespaces.find(item => record(item) && item.ns === 'ui-theme')
     if (theme === undefined) return 'system'
@@ -95,8 +151,27 @@ export function connectDesktopWelcome(
     console.warn('desktop appearance: invalid Host theme preference; using system appearance')
     return 'system'
   }
+
+  const readHasConfiguredRoute = async (): Promise<boolean> => {
+    try {
+      const response = await send(new URL('/api/xiaoxin-desktop/config', origin).href, {
+        method: 'GET',
+        redirect: 'error',
+        headers: { cookie },
+      })
+      if (!response.ok) return false
+      const payload: unknown = await response.json()
+      return record(payload) && payload.hasConfiguredRoute === true
+    } catch {
+      return false
+    }
+  }
+
   const read = async (): Promise<WelcomeState> => {
-    const { settings, ref } = await settingsAndReference()
+    const settings = await invoke({ namespace: 'settings', method: 'describe', args: {} })
+    if (!record(settings) || !Array.isArray(settings.namespaces)) {
+      throw new Error('desktop welcome: missing settings namespaces')
+    }
     const providers = await invoke({ namespace: 'llm', method: 'listConfigurableProviders', args: {} })
     if (!Array.isArray(providers)) throw new Error('desktop welcome: invalid provider directory')
     const namespaces = settings.namespaces
@@ -110,9 +185,11 @@ export function connectDesktopWelcome(
         if (typeof key !== 'string') throw new Error('desktop welcome: invalid provider settings path')
         value = record(value) ? value[key] : undefined
       }
-      return record(value) && typeof value.apiKeyEnv === 'string' ? [value.apiKeyEnv] : []
+      if (!record(value) || typeof value.apiKeyEnv !== 'string') return []
+      if (value.apiKeyEnv === LOCAL_BRIDGE_TOKEN_ENV) return []
+      return [value.apiKeyEnv]
     })
-    const unique = [...new Set([...(ref === undefined ? [] : [ref]), ...refs])]
+    const unique = [...new Set(refs)]
     const states: Record<string, unknown> = {}
     // credentials.describe accepts at most 64 references per request.
     for (let offset = 0; offset < unique.length; offset += 64) {
@@ -120,39 +197,87 @@ export function connectDesktopWelcome(
       if (!record(batch)) throw new Error('desktop welcome: invalid credential metadata')
       Object.assign(states, batch)
     }
-    if (ref !== undefined && !record(states[ref])) throw new Error('desktop welcome: missing credential metadata')
+    const hasConfiguredRoute = await readHasConfiguredRoute()
     return {
-      loggedIn: (await account.state()).status === 'credential-stored',
+      hasConfiguredRoute,
       hasApiKey: Object.values(states).some(value => record(value) && value.configured === true),
-      writable: ref !== undefined && record(states[ref]) && states[ref].writable === true,
       localePreference: localePreference(namespaces),
       themePreference: themePreference(namespaces),
     }
   }
+
   return {
-    account,
     read,
-    async analyticsEnabled() {
-      const enabled = await invoke({ namespace: 'productAnalytics', method: 'enabled', args: {} }, AbortSignal.timeout(1000))
-      if (typeof enabled !== 'boolean') throw new Error('desktop analytics: invalid collection policy')
-      return enabled
-    },
-    async report(event) { await invoke({ namespace: 'productAnalytics', method: 'report', args: { event } }, AbortSignal.timeout(1000)) },
     async readLocalePreference() {
       const settings = await invoke({ namespace: 'settings', method: 'describe', args: {} })
-      if (!record(settings) || !Array.isArray(settings.namespaces)) throw new Error('desktop welcome: missing settings namespaces')
+      if (!record(settings) || !Array.isArray(settings.namespaces)) {
+        throw new Error('desktop welcome: missing settings namespaces')
+      }
       return localePreference(settings.namespaces)
     },
-    async save(apiKey) {
-      if (!/^[\x21-\x7e]+$/.test(apiKey)) return { ok: false }
+    async saveDirectModel(input) {
       try {
-        const { ref } = await settingsAndReference()
-        if (ref === undefined) return { ok: false }
-        await invoke({ namespace: 'credentials', method: 'set', args: { ref, value: apiKey } })
-        return { ok: true }
+        const { ok, payload } = await postXiaoxin('/api/xiaoxin-desktop/models/upsert', {
+          displayName: input.displayName ?? input.modelId,
+          modelId: input.modelId,
+          protocol: input.protocol,
+          urlMode: input.urlMode,
+          endpointUrl: input.endpointUrl,
+          authMode: input.authMode,
+          ...(input.authHeaderName === undefined ? {} : { authHeaderName: input.authHeaderName }),
+          ...(input.apiKey === undefined ? {} : { apiKey: input.apiKey }),
+          ...(input.extraBody === undefined ? {} : { extraBody: input.extraBody }),
+          setAsDefault: true,
+        })
+        if (ok && record(payload) && payload.ok === true) return { ok: true }
+        const error = record(payload) && typeof payload.error === 'string' ? payload.error : undefined
+        return error === undefined ? { ok: false } : { ok: false, error }
       } catch {
-        // Provider diagnostics may contain credentials; the native form owns failure copy.
         return { ok: false }
+      }
+    },
+    async probeDirectModel(input) {
+      try {
+        const { payload } = await postXiaoxin('/api/xiaoxin-desktop/llm/probe', {
+          modelId: input.modelId,
+          protocol: input.protocol,
+          urlMode: input.urlMode,
+          endpointUrl: input.endpointUrl,
+          authMode: input.authMode,
+          ...(input.authHeaderName === undefined ? {} : { authHeaderName: input.authHeaderName }),
+          ...(input.apiKey === undefined ? {} : { apiKey: input.apiKey }),
+          ...(input.extraBody === undefined ? {} : { extraBody: input.extraBody }),
+        })
+        return parseProbeResult(payload)
+      } catch {
+        return { ok: false, latencyMs: 0, message: 'Host probe request failed' }
+      }
+    },
+    async connectHub(input) {
+      try {
+        const { ok, payload } = await postXiaoxin('/api/xiaoxin-desktop/hub/save', {
+          enabled: true,
+          baseUrl: input.baseUrl,
+          apiKey: input.apiKey,
+          syncModels: true,
+          setAsDefault: true,
+        })
+        if (ok && record(payload) && payload.ok === true) return { ok: true }
+        const error = record(payload) && typeof payload.error === 'string' ? payload.error : undefined
+        return error === undefined ? { ok: false } : { ok: false, error }
+      } catch {
+        return { ok: false }
+      }
+    },
+    async probeHub(input) {
+      try {
+        const { payload } = await postXiaoxin('/api/xiaoxin-desktop/hub/probe', {
+          baseUrl: input.baseUrl,
+          apiKey: input.apiKey,
+        })
+        return parseProbeResult(payload)
+      } catch {
+        return { ok: false, latencyMs: 0, message: 'Host hub probe request failed' }
       }
     },
   }

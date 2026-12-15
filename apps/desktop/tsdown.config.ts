@@ -34,12 +34,6 @@ const clientVersionDefine = { 'process.env.DSH_CLIENT_VERSION': JSON.stringify(c
 
 export default defineConfig([
   {
-    entry: ['lib/types/operation-report-worker.js'],
-    plugins: [packagedImportsPlugin({ packages: new Set(), nodeBuiltins: true })],
-    outDir: 'lib', format: ['esm'], platform: 'node', target: 'es2024',
-    fixedExtension: false, dts: false, clean: false, codeSplitting: false,
-  },
-  {
     entry: ['lib/types/command-manager-entry.js'],
     plugins: [packagedImportsPlugin({ packages: new Set(), nodeBuiltins: true })],
     outDir: 'lib',
@@ -96,7 +90,7 @@ export default defineConfig([
     clean: false,
     deps: { neverBundle: ['electron'] },
   },
-  ...(['preload-app', 'preload-welcome', 'preload-platform-account', 'preload-mandatory', 'preload-update-dialog'] as const).map(name => ({
+  ...(['preload-app', 'preload-welcome'] as const).map(name => ({
     // Sandboxed Electron preloads run as CommonJS even though the application package is ESM.
     entry: { [name]: `lib/types/${name}.js` },
     plugins: [packagedImportsPlugin(preloadImports)],

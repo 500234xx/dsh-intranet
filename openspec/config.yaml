@@ -1,0 +1,51 @@
+schema: spec-driven
+
+context: |
+  Language: zh-CN
+  All artifacts must be written in zh-CN.
+  Keep OpenSpec structural headings and SHALL/MUST/WHEN/THEN keywords in English.
+
+  Project: dsh-intranet（DSH 企业内网桌面版 · 基于上游 deepseek-ai/deepseek-harness dsh-v0.2.2-rc.2）
+  Repository boundary:
+    - 面向断网/纯内网 Windows 终端的 DSH 桌面宿主下游分支，严禁混入垂直业务场景代码（如审计插件归独立仓 dsh-audit-plugin，经原生插件管理器离线安装）。
+    - 严守 docs/intranet/AGENTS.md「6 条内网核心不变式」与 docs/intranet/engineering.md：公网模块（DeepSeek 账号/官方模型、遥测/上报/反馈、公网搜索、自动/强制更新）须从代码、运行时清单与安装包彻底移除，严禁仅靠配置隐藏。
+    - 改动尽量集中在少数入口与清晰模块，所有内网改动同步登记于 docs/intranet/README.md「改动文件账本」，严禁误删 PROTECTED_PLUGINS 或原生插件管理器，保障未来可持续合并上游发布 tag。
+    - 零密文、零真实内网拓扑与零个人路径红线：严禁在仓库中写入真实 API Key、Token、口令、企业私有 IP 或本机绝对路径；所有配置/源码须通过外连断言测试与 python3 tools/intranet-check.py --strict。
+    - 改动上游 packages/ 与 apps/ 代码时同步遵守根目录 AGENTS.md（全 ESM、Cordis ctx.effect/ctx.on、HarnessError、零新增 as unknown、JSDoc、客户端文案走 locale 字典 verify-client-ui-i18n 与聚焦单测）。
+
+  Two-layer AI workflow (OpenSpec upstream + Matt Pocock & DSH skills downstream + GitHub CI):
+    - 上游（需求与活规格演进）：OpenSpec（openspec/specs/ 为桌面内网版活规格真相源，openspec/changes/<name>/ 为增量变更工作包）。
+    - 下游（执行与质量保障）：按需配合 Matt Pocock 方法论/技能（grilling 对齐、domain-modeling、codebase-design、tdd、diagnosing-bugs、code-review、pr）及本仓自带上游 DSH 专项技能（dsh-code-review、dsh-client-ui-ux、dsh-error-handling、dsh-pre-push-checks、dsh-ci-test-reliability、dsh-pr-description）。
+    - 标准 6 步闭环：
+      1. 立项：关联 GitHub Issue（如 #1–#7）并在 proposal.md 头部标注 `GitHub Issue: #<n>`（或 `N/A（维护者直派）`）。
+      2. 对齐拍板：模糊边界先追问对齐并给推荐项；不可逆架构取舍落入 docs/intranet/adr/。
+      3. 提案拆解：运行 `/openspec-propose` 在 openspec/changes/<name>/ 生成 proposal / specs / design / tasks。
+      4. 实现与自检：运行 `/openspec-apply-change` + TDD 逐项实现，确保改动收敛、Fail-Loud、零公网外连。
+      5. 审查与门禁：按 docs/intranet/review.md 执行五维洁净度审查，运行 `python3 tools/intranet-check.py --strict` 及受影响范围上游 typecheck / lint / vitest / 外连断言，并显式声明未验证边界。
+      6. 归档与同步：验收通过后运行 `/openspec-archive-change` 合入 openspec/specs/ 并归档至 openspec/changes/archive/，同步更新 docs/intranet/spec.md 修订记录与 docs/intranet/README.md 改动文件账本。
+
+rules:
+  proposal:
+    - "头部标注 GitHub Issue（如 `#2`；无关联票时写 `N/A（维护者直派）`）及涉及的 `openspec/specs/<domain>` 能力域列表。"
+    - "明确列出目标（In Scope）与非目标（Out of Scope），确认不混入垂直业务代码、不误删 PROTECTED_PLUGINS 且不触碰 v1 明确暂留清单。"
+    - "如涉及删除上游模块或修改上游入口文件，说明改动收敛方案与后续合并上游冲突控制点。"
+  specs:
+    - "增量规格严格使用 OpenSpec 标准结构（`## ADDED/MODIFIED/REMOVED/RENAMED Requirements`、`### Requirement:`、`SHALL`/`MUST`、`#### Scenario:` 与 `- **WHEN**` / `- **THEN**`），确保通过 `openspec validate --all --strict --no-interactive`。"
+    - "严禁在规格正文中写入个人本机路径、真实 API Key/Token、企业私网 IP 字面量或裸 Git commit hash（使用上游 tag 如 `dsh-v0.2.2-rc.2`）。"
+  design:
+    - "优先复用上游原生能力（如 `llm-pi-ai`、`credentials`、原生插件管理器、locale 字典），避免从 0 造轮子；列出受影响上游文件路径以便登记改动账本。"
+    - "明确零公网外连保障手段、Fail-Loud 错误反馈策略以及跨平台/Windows 打包影响。"
+  tasks:
+    - "按垂直切片拆分为可独立测试的原子勾选任务（`- [ ]`），明确对应的 TDD 单元测试、外连断言测试与需同步更新的 docs/intranet/ 文档。"
+    - "末尾必须包含验收任务：运行 `python3 tools/intranet-check.py --strict`（含 I6 OpenSpec 校验）与受影响上游测试、执行五维代码洁净度审查并声明未验证边界。"
+
+operations:
+  apply:
+    guidance:
+      - "实现逻辑时采用 TDD 与源头直改，真删不假藏，严禁静默吞错或默认回退公网端点。"
+      - "新增或修改客户端可见文案必须进入 locale 字典并通过 `verify-client-ui-i18n`，不硬编码 UI 字符串。"
+      - "每次完成所有任务后运行 `python3 tools/intranet-check.py --strict` 与受影响上游验证命令，在汇报中贴出原始输出摘要与未验证边界声明。"
+  archive:
+    guidance:
+      - "归档前确认 `openspec validate --all --strict --no-interactive`、`openspec validate --archived --strict --no-interactive` 与 `python3 tools/intranet-check.py --strict` 全绿。"
+      - "合入主规格后同步更新 docs/intranet/spec.md 的修订记录与 docs/intranet/README.md 的改动文件账本及未验证边界台账。"

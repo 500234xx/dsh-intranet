@@ -6,7 +6,11 @@ import { userInfo } from 'node:os'
 import { promisify } from 'node:util'
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import type { DesktopMessages } from './locale.ts'
-import type { UpdateDialogOptions } from './update-dialog.ts'
+
+/** Native dialog options accepted by shell command management. */
+export interface ShellMessageBoxOptions extends MessageBoxOptions {
+  readonly technicalDetails?: string
+}
 
 interface CommandState {
   fingerprint: string
@@ -40,7 +44,7 @@ export interface CommandManagerOptions {
   readonly isInstalling: () => boolean
   readonly isQuitting: () => boolean
   readonly messages: () => DesktopMessages
-  readonly show: (options: UpdateDialogOptions) => Promise<MessageBoxReturnValue>
+  readonly show: (options: ShellMessageBoxOptions) => Promise<MessageBoxReturnValue>
 }
 
 class CommandWorkerError extends Error {

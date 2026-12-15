@@ -1,0 +1,103 @@
+name: Xiaoxin Desktop Intranet Windows Unsigned Package
+
+on:
+  workflow_dispatch:
+    inputs:
+      disable_univer_office:
+        description: 'Disable optional dsh-univer-office plugin staging (true/false)'
+        required: false
+        default: 'false'
+  push:
+    branches:
+      - main
+      - master
+      - 'feat/xiaoxin-*'
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xiaoxin-desktop-win-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-win-x64-unsigned:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      DSH_INTRANET_ENABLE_UNIVER_OFFICE: ${{ inputs.disable_univer_office == 'true' && '0' || '1' }}
+      DSH_DESKTOP_UNSIGNED: '1'
+      DSH_TELEMETRY_MODE: 'DISABLED'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install workspace dependencies
+        shell: pwsh
+        run: pnpm install --frozen-lockfile
+
+      - name: Run intranet hygiene and OpenSpec gate
+        shell: pwsh
+        run: python tools/intranet-check.py --strict
+
+      - name: Run zero-egress and Xiaoxin desktop unit tests
+        shell: pwsh
+        run: pnpm exec vitest run apps/desktop/tests/intranet-egress.spec.ts apps/desktop/tests/prepare-intranet-plugins.spec.ts packages/intranet/xiaoxin-desktop/tests/
+
+      - name: Stage optional offline intranet plugins manifest
+        shell: pwsh
+        run: |
+          node apps/desktop/scripts/prepare-intranet-plugins.mjs --out apps/desktop/.desktop-build/intranet-plugins
+          echo "DSH_INTRANET_PREBUNDLED_PLUGINS_DIR=$PWD/apps/desktop/.desktop-build/intranet-plugins" >> $env:GITHUB_ENV
+
+      - name: Check Windows packaging configuration and toolchain
+        shell: pwsh
+        run: pnpm --filter @deepseek-ai/dsh-desktop run package:win:x64:unsigned --check
+
+      - name: Package unsigned Windows x64 installer
+        shell: pwsh
+        run: pnpm run package:desktop:win:x64:unsigned
+
+      - name: Verify unsigned Windows x64 installer was produced
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem -Path "apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts" -Filter "*.exe" -ErrorAction SilentlyContinue
+          if (-not $installers -or $installers.Count -eq 0) {
+            throw "Expected at least one unsigned Windows .exe installer in apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts"
+          }
+          $installers | ForEach-Object { Write-Host "Verified installer: $($_.FullName) ($($_.Length) bytes)" }
+
+      - name: Upload Windows unsigned installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiaoxin-desktop-win-x64-unsigned
+          path: |
+            apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/*.exe
+            apps/desktop/.desktop-build/intranet-plugins/intranet-plugins-manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload packaging diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiaoxin-desktop-win-x64-diagnostics
+          path: apps/desktop/.desktop-build/packaging-runs/
+          if-no-files-found: warn
+          retention-days: 7
