@@ -6,10 +6,11 @@
 
 | 能力域 | 权威规格文件 | 覆盖范围 |
 | --- | --- | --- |
-| 内网配置与零账号启动 | [openspec/specs/intranet-onboarding/spec.md](../../openspec/specs/intranet-onboarding/spec.md) | 欢迎页改造为三框内网配置页、自定义 `intranet` provider、`Authorization` 原样透传、设置页修改与解除 `deepseek-account` 依赖（`#2`） |
-| 断网裁剪与零外连防线 | [openspec/specs/airgap-pruning/spec.md](../../openspec/specs/airgap-pruning/spec.md) | 真删 DeepSeek 官方模型与账号界面、日志上报/遥测/反馈、公网搜索（仅留 `fetchProvider: http`）、自动/强制更新与自动化外连断言测试（`#3`–`#6`） |
-| Windows 打包与维护文档 | [openspec/specs/desktop-packaging/spec.md](../../openspec/specs/desktop-packaging/spec.md) | GitHub Actions Windows 未签名安装包构建与 artifact 上传、断网启动零致命错、零密文红线与 `docs/intranet/README.md` 维护手册（`#7`） |
-| 离线插件生态与受保护核心 | [openspec/specs/plugin-ecosystem/spec.md](../../openspec/specs/plugin-ecosystem/spec.md) | 保留 `plugin-manager` 与全部 `PROTECTED_PLUGINS`、外部离线业务插件（如审计插件）装载与升级保活 `DSH_HOME` 用户数据（`#1`） |
+| 内网配置与零账号启动 | [openspec/specs/intranet-onboarding/spec.md](../../openspec/specs/intranet-onboarding/spec.md) | 双模内网欢迎页（零默认预填）、5 要素直连管理与测活、`Authorization` 原样透传与保留原生模型配置（`#2`） |
+| 断网裁剪与零外连防线 | [openspec/specs/airgap-pruning/spec.md](../../openspec/specs/airgap-pruning/spec.md) | 真删 DeepSeek 官方模型与账号界面、日志上报/遥测/反馈、公网搜索（仅留 `fetchProvider: http`）、自动/强制更新、公网可选束与自动化外连断言测试（`#3`–`#6`） |
+| 本地回环桥与单向拉取 | [openspec/specs/local-cloud-bridge/spec.md](../../openspec/specs/local-cloud-bridge/spec.md) | `127.0.0.1:18935` 本地回环桥、单向主动拉取「渝电小信 Web 底座」共享模型池与开放能力（OCR/语音/文档转换/知识库）及离线 Fail-Loud `503` 降级 |
+| Windows 打包与维护文档 | [openspec/specs/desktop-packaging/spec.md](../../openspec/specs/desktop-packaging/spec.md) | GitHub Actions Windows 未签名安装包构建、青衡品牌双主题、开箱即用 `4+1` 预设 / 9 项离线技能 / 净化插件矩阵、零密文红线与维护手册（`#7`） |
+| 离线插件生态与受保护核心 | [openspec/specs/plugin-ecosystem/spec.md](../../openspec/specs/plugin-ecosystem/spec.md) | 保留 `plugin-manager` 与全部 `PROTECTED_PLUGINS`、双源桌面工具箱、纯本机 `.dsh-meow/memory.db` 个人记忆与离线业务插件（如审计插件）装载保活（`#1`） |
 
 ## 一、产品目标与边界
 
@@ -57,4 +58,5 @@
 | 日期 | 变更摘要 | 关联 Issue |
 | --- | --- | --- |
 | 2026-12-14 | 初始化内网桌面版规范体系，按 Issue `#1`–`#7` 收敛 v1 行为规格基线 | `#1`–`#7` |
-| 2026-12-14 | 完成 `xiaoxin-desktop-geek-v1`（ADR 0001）全栈实现：公网模块物理裁剪、本地 `127.0.0.1:18935` 双用途回环桥、5 要素内网直连与可选单向 Web 底座同步、4+1 通用预设与 9 项离线技能、本机记忆库、双源工具箱、青衡品牌、Windows 未签名 CI 与开发后三道防线规范（`I1`–`I7`），待 `/openspec-archive-change` 归档合入主规格 | `#1`–`#7` |
+| 2026-12-14 | 完成 `xiaoxin-desktop-geek-v1`（ADR 0001）全栈实现：公网模块物理裁剪、本地 `127.0.0.1:18935` 双用途回环桥、5 要素内网直连与可选单向 Web 底座同步、4+1 通用预设与 9 项离线技能、本机记忆库、双源工具箱、青衡品牌、Windows 未签名 CI 与开发后三道防线规范（`I1`–`I7`） | `#1`–`#7` |
+| 2026-12-15 | 归档 `2026-12-15-xiaoxin-desktop-geek-v1` 至 `openspec/changes/archive/`，将 5 大能力域增量（含新增 `local-cloud-bridge` 与直连内网模型零默认预填）合入 `openspec/specs/`，并通过 GitHub Actions `windows-latest` 未签名 `.exe` 打包与打包运行时冒烟 | `#1`–`#7` |

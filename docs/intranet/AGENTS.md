@@ -39,7 +39,7 @@
 
 ## 唯一事实文档索引
 
-- [../../openspec/config.yaml](../../openspec/config.yaml) / `openspec/specs/*/spec.md` — 上游 OpenSpec 护栏配置与 4 大桌面能力域权威活规格（变更工作包归 `openspec/changes/`）
+- [../../openspec/config.yaml](../../openspec/config.yaml) / `openspec/specs/*/spec.md` — 上游 OpenSpec 护栏配置与 5 大桌面能力域权威活规格（变更工作包归 `openspec/changes/`）
 - [spec.md](spec.md) — 内网桌面版规格总览索引、v1 边界摘要与修订台账（对齐 GitHub Issue `#1`–`#7`）
 - [README.md](README.md) — 内网桌面版总览、改动文件账本、合并上游步骤、模型配置、离线插件安装与未验证边界台账
 - [engineering.md](engineering.md) — 工程准则、改动收敛红线、受保护插件与上游合并维护策略

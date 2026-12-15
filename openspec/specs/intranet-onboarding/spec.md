@@ -7,23 +7,38 @@
 ## Requirements
 
 ### Requirement: Three-Field Intranet Welcome Configuration Page
-The desktop application SHALL repurpose the native welcome flow into a three-field intranet configuration page containing only model name, API base URL, and Key (all starting blank with zero prefilled values in source code or installer artifacts), and SHALL remove DeepSeek login and official DeepSeek API key entry points from the welcome page.
+The desktop welcome flow SHALL offer two tabs—Direct Intranet Model (default, starting with empty model name, API URL, and Key inputs, plus an expandable advanced drawer) and Connect Xiaoxin Web Hub (hub URL + `ak-*` key)—SHALL prefill zero model names, URLs, or keys in source or installer, and SHALL remove all DeepSeek login and official API key controls.
 
 #### Scenario: First launch on an unconfigured machine
-- **WHEN** the user launches the intranet desktop application with any of intranet model name, API base URL, or Key missing
-- **THEN** the application displays the intranet configuration page with empty model name, API base URL, and Key inputs, without DeepSeek login or official API key controls
+- **WHEN** the user launches the intranet desktop application with neither a configured direct intranet model nor a connected Xiaoxin Web hub
+- **THEN** the application displays the two-tab welcome page defaulting to Direct Intranet Model (with empty model name, API URL, Key inputs, and expandable advanced drawer) with zero DeepSeek login or official API key controls
 
 #### Scenario: Subsequent launch after intranet provider is configured
-- **WHEN** the user relaunches the application after saving a complete intranet provider configuration
+- **WHEN** the user relaunches the application after saving a direct intranet model or connecting a Xiaoxin Web hub
 - **THEN** the application skips the welcome configuration page and opens the main workspace directly without checking DeepSeek login status or `apiKeyEnv`
 
+#### Scenario: First launch connecting directly to Xiaoxin Web hub
+- **WHEN** the user switches to the Connect Xiaoxin Web Hub tab, enters the hub URL and `ak-*` key, and passes connection probing
+- **THEN** the app enables the local `127.0.0.1:18935` bridge, registers the hub model routes, sets a default model, and enters the main workspace
+
 ### Requirement: Verbatim Authorization Header and Intranet Provider Persistence
-The application SHALL write the saved fields into custom provider `intranet` (`openai-completions`, default `contextWindow: 200000`, `maxTokens: 100000`), set it as `agent-default-model`, send the entered Key verbatim in `headers.Authorization` without adding `Bearer `, keep Key only in local DSH config/credentials, and allow editing all three fields in settings.
+The application SHALL write direct intranet models into local configuration (default `contextWindow: 200000`, `maxTokens: 100000`), set the selected route as `agent-default-model`, send configured auth verbatim (none, `Bearer `, raw `Authorization`, or custom header), keep secrets only in local DSH config/credentials, and keep upstream native `Settings -> Models` intact alongside the intranet panel.
 
 #### Scenario: Sending chat request with and without Bearer prefix
-- **WHEN** a user configures an API base URL and enters `Bearer test-token` or bare `test-token` as Key and sends a chat message
-- **THEN** the application posts to `<base-url>/chat/completions` with the `Authorization` header equal to `Bearer test-token` or `test-token` verbatim, overriding default Bearer header assembly
+- **WHEN** a user configures an intranet model with `Authorization: Bearer test-token`, raw `Authorization: test-token`, or custom header `TSAK-Authorization: test-token` and sends a chat message
+- **THEN** the outbound HTTP request carries the exact configured header name and value verbatim without injecting an extra `Bearer ` prefix
 
 #### Scenario: Pre-confirming upstream onboarding prompts
 - **WHEN** the desktop host initializes a clean user home for the intranet desktop edition
-- **THEN** web welcome notice confirmation (`ui-settings-general.welcomeNoticeVersion`) is pre-acknowledged, `ui-settings-models.credentialOnboarding` is set to `false`, and the host requires neither `deepseek-account` nor `@dsh-audit/llm-endpoint-provider`
+- **THEN** web welcome notice confirmation (`ui-settings-general.welcomeNoticeVersion`) is pre-acknowledged, `ui-settings-models.credentialOnboarding` is set to `false`, `ui-chat.transcriptView` defaults to `'compact'` without overwriting existing user choices, and the host requires neither `deepseek-account` nor `@dsh-audit/llm-endpoint-provider`
+
+#### Scenario: Geek edits raw providers in upstream Settings -> Models
+- **WHEN** a user opens native `Settings -> Models` after onboarding
+- **THEN** full upstream `llm-pi-ai` multi-provider and credential management remains available without interfering with the intranet configuration panel
+
+### Requirement: Web-Aligned Five-Element Local Model Management and Direct Probing
+The desktop settings SHALL provide an Intranet Models & Services panel implementing Web `/ops` five-element LLM onboarding (display name, upstream `model` ID, OpenAI/Anthropic protocol, auth mode, endpoint URL supporting base-URL or exact full-URL delivery via loopback proxy, plus `extra_body`), and SHALL probe health directly with a `max_tokens=1` request without requiring `/models`.
+
+#### Scenario: Configuring a non-standard exact endpoint URL without /models
+- **WHEN** a user adds an LLM node with exact URL `http://<intranet-host>:18064/llm/qwen38/flash`, custom header `TSAK-Authorization`, and `extra_body: {"enable_thinking": false}`, and clicks Test Connection
+- **THEN** the local proxy sends a direct `max_tokens=1` probe to that exact URL with no `/chat/completions` suffix appended and reports concrete latency or error diagnostics

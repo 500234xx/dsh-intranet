@@ -19,7 +19,7 @@
 | `scripts/doc-budgets.manifest.json` | 极小增量 | 将 `AGENTS.md` 词数上限微调为 `2120` 以容纳内网总纲入口指引 |
 | `scripts/translation-pairing.manifest.json` | 极小增量 | 将 `docs/intranet/` 加入目录排除，避免纯中文内网文档触发上游双语配对报错 |
 | `docs/intranet/**` | 新增目录 | 承载内网桌面版开发规范、总览规格、审查清单、ADR 0001 与本维护手册 |
-| `openspec/**` | 新增目录 | 上游 OpenSpec 护栏配置、4 大桌面能力域活规格与增量变更工作包 |
+| `openspec/**` | 新增目录 | 上游 OpenSpec 护栏配置、5 大桌面能力域活规格与已归档变更工作包 |
 | `.agents/skills/openspec*` | 新增技能 | 同步 9 项标准 OpenSpec 技能与 `.openspec-target` |
 | `tools/intranet-check.py` | 新增脚本 | 零外部依赖的内网仓库卫生、敏感信息、上游文档兼容、OpenSpec（`I6`）与运行时/Cordis `inject` 冒烟（`I7`）快检脚本 |
 | `packages/bundle/{base,web-app,headless,sdk-minimal}/*` | 物理裁剪 | 移除官方 DeepSeek 模型/账号、遥测、反馈、公网搜索模块；`web` 收缩为仅 `fetchProvider: http`（Issues `#3`–`#5`） |
@@ -107,6 +107,6 @@ pnpm run package:desktop:win:x64:unsigned
 | 编号 | 待验证项 | 当前状态 | 真实闭环条件 |
 | --- | --- | --- | --- |
 | U1 | 本机 Linux 开发环境 Node 24.24.0 下的构建、类型检查、Cordis/i18n/文档门禁、全部新增/受影响单元测试、实机 built-Host `welcome-flow.e2e.ts` 及本机真实 Chrome 浅/深双主题全动作 UI 走查（品牌、导航裁剪、内网模型增删、本机 SQLite 个人记忆增删、9 项离线技能加载，0 console error / 0 4xx/5xx） | 已在 Linux x64（Node `v24.24.0` + `pnpm@11.28.5` + Google Chrome）实跑通过（具体原始结果见本次交付报告） | 每次提交或上游合并后在 CI 中持续回归 |
-| U2 | Windows x64 真实 `windows-latest` Runner / 物理机完整 NSIS `.exe` 打包、断网实机安装、双模欢迎页交互与原生托盘/终端/受控浏览器运行 | 未实测（当前云端开发环境为 Linux x64，仅对 `createElectronBuilderConfig` 与 `validateDesktopPackageEnvironment` 做了 dry-run 断言） | 触发 `.github/workflows/intranet-windows-package.yml` 产出未签名 `.exe` 并在真实 Windows x64 断网/内网终端安装走查 |
+| U2 | Windows x64 真实 `windows-latest` Runner / 物理机完整 NSIS `.exe` 打包、断网实机安装、双模欢迎页交互与原生托盘/终端/受控浏览器运行 | `windows-latest` CI 完整 NSIS `.exe` 打包（`xiaoxin-desktop-0.2.2-rc.2-win-x64-unsigned.exe`）与 `渝电小信.exe` 打包运行时冒烟已通过（`#49347929495`）；真实 Windows x64 物理机断网安装、双模欢迎页与原生托盘/终端/受控浏览器界面走查尚未在实机闭环 | 在真实 Windows x64 断网/内网物理机安装 `xiaoxin-desktop-0.2.2-rc.2-win-x64-unsigned.exe` 完成全链路界面走查 |
 | U3 | 真实单位内网大模型网关（含非标准 `exact` 路径、原样 `Authorization`、`TSAK-Authorization`、`extraBody`）、真实「渝电小信 Web 底座」单向拉取及 `@dsh-audit/desktop-plugin` 真包实机联调 | 未实测（当前仅使用本机 `127.0.0.1` mock 上游服务器完成集成单元测试） | 在企业内网实机连通真实内网大模型与 Web 底座，并安装真实 `dsh-audit-plugin` 离线 `.tgz` 完成端到端扫描件 OCR 与审计走查 |
 | U4 | 精选离线第三方插件包实包（`dsh-md-plus`、`meow-memory`、`dsh-univer-office@0.6.2` 等）在 Windows 客户端内的联合加载 | 未实测（当前 `prepare-intranet-plugins.mjs` 仅以临时合成测试目录验证净化与清单生成，未注入真实第三方 `.tgz` 二进制源目录） | 在内网离线构建机通过 `--source <离线插件黄金包目录>` 注入真实插件包并完成实机冒烟 |
