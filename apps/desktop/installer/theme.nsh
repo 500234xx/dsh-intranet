@@ -18,14 +18,14 @@
 !define INSTALLER_BUTTON_FONT_SIZE 16
 !define INSTALLER_STATUS_FONT_SIZE 14
 ; GDI+ ARGB values; GDI text uses COLORREF below.
-!define INSTALLER_PRIMARY 0xFF0F1115
-!define INSTALLER_PRIMARY_HOVER 0xFF2D3135
-!define INSTALLER_PRIMARY_PRESSED 0xFF000000
-!define INSTALLER_CONTROL_HOVER 0xFFEEF0F2
-!define INSTALLER_CONTROL_PRESSED 0xFFD4DBE9
-!define INSTALLER_DARK_CONTROL_HOVER 0xFF303034
-!define INSTALLER_DARK_CONTROL_PRESSED 0xFF45454B
-!define INSTALLER_TRACK_COLOR 0xFFE9ECF2
+!define INSTALLER_PRIMARY 0xFF006B5B
+!define INSTALLER_PRIMARY_HOVER 0xFF008773
+!define INSTALLER_PRIMARY_PRESSED 0xFF004E42
+!define INSTALLER_CONTROL_HOVER 0xFFEBF5F3
+!define INSTALLER_CONTROL_PRESSED 0xFFD2EBE6
+!define INSTALLER_DARK_CONTROL_HOVER 0xFF223431
+!define INSTALLER_DARK_CONTROL_PRESSED 0xFF2E4742
+!define INSTALLER_TRACK_COLOR 0xFFE1EFEA
 !define INSTALLER_TEXT_COLORREF 0x15110F
 
 Var InstallerTheme
@@ -71,14 +71,14 @@ Function InstallerResolveTheme
         StrCpy $InstallerBgArgb 0xFF151517
         StrCpy $InstallerBgColorref 0x171515
         StrCpy $InstallerTextColorref 0xFFFFFF
-        StrCpy $InstallerPrimary 0xFFF9FAFB
-        StrCpy $InstallerPrimaryHover 0xFFE9ECF2
-        StrCpy $InstallerPrimaryPressed 0xFFD4DBE9
+        StrCpy $InstallerPrimary 0xFF14B8A6
+        StrCpy $InstallerPrimaryHover 0xFF2DD4BF
+        StrCpy $InstallerPrimaryPressed 0xFF0D9488
         StrCpy $InstallerControlHover ${INSTALLER_DARK_CONTROL_HOVER}
         StrCpy $InstallerControlPressed ${INSTALLER_DARK_CONTROL_PRESSED}
-        StrCpy $InstallerTrack 0xFF61666B
+        StrCpy $InstallerTrack 0xFF2B3D3A
         StrCpy $InstallerButtonText 0x15110F
-        StrCpy $InstallerBorder 0xFF61666B
+        StrCpy $InstallerBorder 0xFF3E5652
     ${Else}
         StrCpy $InstallerBgHex "FFFFFF"
         StrCpy $InstallerTextHex "0F1115"
@@ -92,6 +92,6 @@ Function InstallerResolveTheme
         StrCpy $InstallerControlPressed ${INSTALLER_CONTROL_PRESSED}
         StrCpy $InstallerTrack ${INSTALLER_TRACK_COLOR}
         StrCpy $InstallerButtonText 0xFFFFFF
-        StrCpy $InstallerBorder 0xFFBBC0C8
+        StrCpy $InstallerBorder 0xFFB8CCC7
     ${EndIf}
 FunctionEnd

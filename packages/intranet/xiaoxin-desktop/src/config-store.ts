@@ -46,7 +46,9 @@ interface PersistedConfigDocument extends XiaoxinDesktopConfig {
 /** Minimal Host services consumed by {@link XiaoxinConfigStore}. */
 export interface XiaoxinConfigStoreHostServices {
   readonly credentials?: Pick<Context['credentials'], 'resolve' | 'set' | 'unset'>
-  readonly settings?: Pick<Context['settings'], 'mutate' | 'update'>
+  readonly settings?: Pick<Context['settings'], 'mutate' | 'update'> & {
+    readonly describe?: () => ReadonlyArray<{ readonly ns: string; readonly value: unknown }>
+  }
   readonly logger?: { readonly warn?: (...args: unknown[]) => void }
 }
 
@@ -820,12 +822,28 @@ export class XiaoxinConfigStore {
     if (this.doc.defaultProvider !== undefined && this.doc.defaultModel !== undefined
       && desiredProviders.has(this.doc.defaultProvider)) {
       try {
-        await settings.update('agent-default-model', {
-          provider: this.doc.defaultProvider,
-          model: this.doc.defaultModel,
-        })
+        await settings.mutate('agent-default-model', [
+          { op: 'set', path: ['provider'], value: this.doc.defaultProvider },
+          { op: 'set', path: ['model'], value: this.doc.defaultModel },
+          { op: 'unset', path: ['reasoningEffort'] },
+        ])
       } catch (error) {
         this.warn('xiaoxin-desktop: failed syncing agent-default-model', error)
+      }
+    } else if (typeof settings.describe === 'function') {
+      try {
+        const entry = settings.describe().find(item => item.ns === 'agent-default-model')
+        const value = entry?.value
+        const provider = isRecord(value) && typeof value.provider === 'string' ? value.provider : ''
+        if (provider === 'deepseek-official' || provider === 'deepseek-account') {
+          await settings.mutate('agent-default-model', [
+            { op: 'set', path: ['provider'], value: 'intranet' },
+            { op: 'set', path: ['model'], value: 'default' },
+            { op: 'unset', path: ['reasoningEffort'] },
+          ])
+        }
+      } catch (error) {
+        this.warn('xiaoxin-desktop: failed clearing legacy public default model', error)
       }
     }
   }

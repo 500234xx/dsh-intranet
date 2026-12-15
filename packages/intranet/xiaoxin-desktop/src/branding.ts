@@ -80,6 +80,41 @@ body[data-ds-dark-theme] {
 ::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-thumb { background: rgba(0, 107, 91, 0.24); border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(0, 107, 91, 0.42); }
+/* 主页中心品牌标题与徽章收敛为「渝电小信 桌面极客版」（与 dsh-web-intranet 同源） */
+[class*="_headline"] {
+  column-gap: 12px !important;
+}
+[class*="_headline"] [class*="_fish"] {
+  animation: none !important;
+}
+[class*="_headline"] > [class*="_titleGroup"] > span:first-child {
+  font-size: 0 !important;
+  line-height: 0 !important;
+}
+[class*="_headline"] > [class*="_titleGroup"] > span:first-child::after {
+  content: "渝电小信";
+  font-size: 27px;
+  line-height: 36px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--dsw-alias-label-primary, #111B19);
+}
+[class*="_headline"] > [class*="_titleGroup"] > [class*="_previewBadge"] {
+  font-size: 0 !important;
+  line-height: 0 !important;
+  padding: 2px 8px !important;
+  background: var(--sgcc-green-soft) !important;
+  border: 1px solid var(--sgcc-green-ring) !important;
+  color: var(--sgcc-green) !important;
+}
+[class*="_headline"] > [class*="_titleGroup"] > [class*="_previewBadge"]::after {
+  content: "桌面极客版";
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--sgcc-green);
+}
 `
 
 /**

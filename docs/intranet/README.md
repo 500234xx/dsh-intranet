@@ -26,7 +26,8 @@
 | `packages/util/official-bundles/src/bundles.ts`、`apps/cli/package.json` | 物理裁剪 + 挂载 | 将 `liveshare`、`forge-bundle`、`plugin-market-bundle`、`personalized-recommendations` 迁入 `RETIRED_BUNDLES`，并在 `PROFILE_TEMPLATES.web` 尾部追加 `@deepseek-ai/dsh-intranet-desktop` |
 | `packages/intranet/xiaoxin-desktop/**` | 新增独立工作区包 | 承载全部内网桌面增量：本地 `127.0.0.1:18935` 双用途回环桥、5 要素直连与可选 Web 底座持久化/同步、`/api/xiaoxin-desktop/*` 路由、冷启动幂等默认配置、`4+1` 通用预设与 9 项纯离线 `SKILL.md` 技能、纯本机 `.dsh-meow/memory.db` 个人记忆 CRUD、双源桌面工具箱、语音转写与公司知识库工具、青衡品牌与「内网模型与服务 / 桌面工具箱 / 个人记忆」设置面板 |
 | `tsconfig.{base,host,client}.json` | 极小增量 | 登记 `@deepseek-ai/dsh-intranet-desktop` 工作区路径与编译引用 |
-| `apps/desktop/{package.json,tsdown.config.ts,src/*,renderer/*}`、`apps/desktop-host/*` | 物理裁剪 + 欢迎页/品牌改造 | 移除 `electron-updater`、自动更新弹窗、强制更新门禁、DeepSeek Platform 视图、崩溃/操作上报与公网账号体系；改造双模内网欢迎页与「渝电小信」品牌标识及文案（Issues `#2`、`#4`、`#6`） |
+| `apps/desktop/{package.json,tsdown.config.ts,src/*,renderer/*}`、`apps/desktop-host/*` | 物理裁剪 + 欢迎页/品牌与旧 Profile 自动升级 | 移除 `electron-updater`、自动更新弹窗、强制更新门禁、DeepSeek Platform 视图、崩溃/操作上报与公网账号体系；改造双模内网欢迎页与「渝电小信」品牌文案；为已有旧版桌面 Profile 自动补齐 `@deepseek-ai/dsh-intranet-desktop` 并清理退役公网束（Issues `#2`、`#4`、`#6`） |
+| `apps/desktop/resources/*`、`apps/desktop/installer/{assets/*,theme.nsh,locales/*.json}`、`apps/desktop/scripts/render-tray-icon.ts` | 品牌与安装页全面替换 | 将应用/快捷方式/托盘图标与 Windows NSIS 安装/卸载页横幅、侧栏、青衡绿按钮配色及 8 国安装器提示文案全部替换为「渝电小信 · 桌面极客版」 |
 | `apps/desktop/scripts/{prepare-intranet-plugins.mjs,desktop-package-environment.mjs,electron-builder-config.mjs,package-target.ts}` | 新增 + 打包解耦 | 新增离线预装插件装配与零外连净化脚本；新增 `localWindowsPackageEnvironment` 解除未签名 Windows 打包对公网更新源与强制更新策略的阻塞，支持可选预置插件打包（Issue `#7`） |
 | `.github/workflows/intranet-windows-package.yml` | 新增 CI | 在 `windows-latest` runner 执行门禁校验与未签名 Windows x64 安装包构建并上传 Artifact（Issue `#7`） |
 | `apps/desktop/tests/{intranet-egress,prepare-intranet-plugins,welcome-*}.spec.ts` | 新增/更新测试 | 静态零公网外连断言、Windows 未签名构建配置 dry-run 断言、离线插件净化测试与双模内网欢迎页全套回归 |

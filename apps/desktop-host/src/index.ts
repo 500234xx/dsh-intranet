@@ -1,5 +1,6 @@
 /** Launch the Desktop profile through the Web application and report its URL to Electron. */
 
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { formatFatalDiagnostic } from './fatal-diagnostic.ts'
 import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
@@ -9,12 +10,53 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import { localDragResource } from './file-drag.ts'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
 
+const WEB_APP_BUNDLE = '@deepseek-ai/dsh-web-app'
+const XIAOXIN_DESKTOP_BUNDLE = '@deepseek-ai/dsh-intranet-desktop'
+
+function ensureIntranetDesktopBundle(projectDir: string): void {
+  const manifestPath = join(projectDir, 'package.json')
+  if (!existsSync(manifestPath)) return
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  } catch (parseError) {
+    // Malformed profile manifests are left untouched so loadProfileDirectory reports the original error.
+    void parseError
+    return
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return
+  const manifest = parsed as Record<string, unknown>
+  const dsh = manifest.dsh
+  if (typeof dsh !== 'object' || dsh === null || Array.isArray(dsh)) return
+  const profile = (dsh as Record<string, unknown>).profile
+  if (typeof profile !== 'object' || profile === null || Array.isArray(profile)) return
+  const bundles = (profile as Record<string, unknown>).bundles
+  if (!Array.isArray(bundles) || !bundles.every((item): item is string => typeof item === 'string')) return
+  if (bundles.includes(XIAOXIN_DESKTOP_BUNDLE)) return
+  const next = [...bundles]
+  const webIndex = next.indexOf(WEB_APP_BUNDLE)
+  if (webIndex >= 0) next.splice(webIndex + 1, 0, XIAOXIN_DESKTOP_BUNDLE)
+  else next.push(XIAOXIN_DESKTOP_BUNDLE)
+  const updated = {
+    ...manifest,
+    dsh: {
+      ...(dsh as Record<string, unknown>),
+      profile: {
+        ...(profile as Record<string, unknown>),
+        bundles: next,
+      },
+    },
+  }
+  writeFileSync(manifestPath, `${JSON.stringify(updated, undefined, 2)}\n`, { mode: 0o600 })
+}
+
 async function main(): Promise<void> {
   const runtimeDir = process.argv[2] as string
   const projectDir = process.argv[3] as string
   // Set before the launch-environment snapshot and profile evaluation; empty means the payload sits beside the runtime directory.
   process.env.DSH_PRIMARY_RUNTIME = process.argv[4] || join(runtimeDir, '..', 'runtime', 'primary-runtime')
   const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json')
+  ensureIntranetDesktopBundle(projectDir)
   const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
   reportSkippedBundles('dsh', profile)
   const application = runProfile({

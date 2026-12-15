@@ -60,3 +60,4 @@
 | 2026-12-14 | 初始化内网桌面版规范体系，按 Issue `#1`–`#7` 收敛 v1 行为规格基线 | `#1`–`#7` |
 | 2026-12-14 | 完成 `xiaoxin-desktop-geek-v1`（ADR 0001）全栈实现：公网模块物理裁剪、本地 `127.0.0.1:18935` 双用途回环桥、5 要素内网直连与可选单向 Web 底座同步、4+1 通用预设与 9 项离线技能、本机记忆库、双源工具箱、青衡品牌、Windows 未签名 CI 与开发后三道防线规范（`I1`–`I7`） | `#1`–`#7` |
 | 2026-12-15 | 归档 `2026-12-15-xiaoxin-desktop-geek-v1` 至 `openspec/changes/archive/`，将 5 大能力域增量（含新增 `local-cloud-bridge` 与直连内网模型零默认预填）合入 `openspec/specs/`，并通过 GitHub Actions `windows-latest` 未签名 `.exe` 打包与打包运行时冒烟 | `#1`–`#7` |
+| 2026-12-15 | 全面替换应用/托盘图标与 Windows NSIS 安装/卸载页视觉、青衡配色及 8 国安装器文案；补齐旧版桌面/Web Profile 启动自动注入 `@deepseek-ai/dsh-intranet-desktop` 与失效官方默认模型（含 `reasoningEffort`）清理；应用内主页标题与徽章收敛为「渝电小信 桌面极客版」 | `#1`–`#7` |

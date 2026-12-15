@@ -34,7 +34,7 @@ describe('dsh-base bundle', () => {
     expect(rows.some(row => row.id === 'agent-loop')).toBe(true)
     expect(rows.find(row => row.id === 'agent-default-model')?.config).toEqual({
       provider: 'intranet',
-      model: 'qwen38-27b',
+      model: 'default',
     })
     for (const removed of [
       'deepseek-llm-api-extensions',

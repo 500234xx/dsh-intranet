@@ -329,4 +329,39 @@ describe('desktop link-backend projections', () => {
     expect(lstatSync(join(profile, 'node_modules', 'bridge'), { throwIfNoEntry: false })).toBeUndefined()
     expect(existsSync(join(target, 'package.json'))).toBe(true)
   })
+
+  it('upgrades a legacy official DSH desktop profile to mount @deepseek-ai/dsh-intranet-desktop while preserving third-party plugins', async () => {
+    const { manager } = setup()
+    const profile = manager.paths.profile
+    mkdirSync(profile, { recursive: true })
+    writeFileSync(join(profile, 'package.json'), JSON.stringify({
+      name: 'dsh-profile-desktop',
+      private: true,
+      dependencies: { '@dsh-audit/desktop-plugin': '1.0.0' },
+      dsh: {
+        profile: {
+          bundles: [
+            '@deepseek-ai/dsh-base',
+            '@deepseek-ai/dsh-web-app',
+            '@deepseek-ai/dsh-experimental-liveshare',
+            '@dsh-audit/desktop-plugin',
+          ],
+        },
+      },
+    }, undefined, 2))
+
+    await manager.applyRelease()
+
+    const upgraded = JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8')) as {
+      dependencies: Record<string, string>
+      dsh: { profile: { bundles: string[] } }
+    }
+    expect(upgraded.dependencies).toEqual({ '@dsh-audit/desktop-plugin': '1.0.0' })
+    expect(upgraded.dsh.profile.bundles).toEqual([
+      '@deepseek-ai/dsh-base',
+      '@deepseek-ai/dsh-web-app',
+      '@deepseek-ai/dsh-intranet-desktop',
+      '@dsh-audit/desktop-plugin',
+    ])
+  })
 })

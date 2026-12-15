@@ -87,7 +87,8 @@ describe('XiaoxinConfigStore', () => {
       setAsDefault: true,
     }, 'http://127.0.0.1:18935')
 
-    expect(mutateOps.at(-1)).toMatchObject({
+    const llmMutate = mutateOps.find(entry => entry.ns === 'llm-pi-ai')
+    expect(llmMutate).toMatchObject({
       ns: 'llm-pi-ai',
       ops: [
         {
@@ -100,10 +101,16 @@ describe('XiaoxinConfigStore', () => {
         },
       ],
     })
-    expect(updates.at(-1)).toEqual({
+    const defaultMutate = mutateOps.filter(entry => entry.ns === 'agent-default-model').at(-1)
+    expect(defaultMutate).toEqual({
       ns: 'agent-default-model',
-      patch: { provider: 'intranet', model: 'qwen38-27b' },
+      ops: [
+        { op: 'set', path: ['provider'], value: 'intranet' },
+        { op: 'set', path: ['model'], value: 'qwen38-27b' },
+        { op: 'unset', path: ['reasoningEffort'] },
+      ],
     })
+    expect(updates).toHaveLength(0)
 
     // Connect Web hub -> adds xiaoxin-cloud alongside intranet
     await store.updateCloudHub({
@@ -113,15 +120,82 @@ describe('XiaoxinConfigStore', () => {
       syncedModels: ['dsh-default', 'dsh-fast'],
     }, 'http://127.0.0.1:18935')
 
-    expect(mutateOps.at(-1)?.ops.map(op => op.path)).toEqual([
+    expect(mutateOps.filter(entry => entry.ns === 'llm-pi-ai').at(-1)?.ops.map(op => op.path)).toEqual([
       ['providers', 'intranet'],
       ['providers', CLOUD_HUB_PROVIDER_ID],
     ])
 
     // Deleting intranet unsets only ['providers', 'intranet'], never touching native providers
     await store.deleteModel('intranet', 'http://127.0.0.1:18935')
-    expect(mutateOps.at(-1)?.ops).toContainEqual({ op: 'unset', path: ['providers', 'intranet'] })
+    expect(mutateOps.filter(entry => entry.ns === 'llm-pi-ai').at(-1)?.ops).toContainEqual({
+      op: 'unset',
+      path: ['providers', 'intranet'],
+    })
     expect(store.getConfig().defaultProvider).toBe(CLOUD_HUB_PROVIDER_ID)
     expect(store.getConfig().defaultModel).toBe('dsh-default')
+  })
+
+  it('clears removed public deepseek default models and stale reasoningEffort while preserving custom providers', async () => {
+    for (const legacyProvider of ['deepseek-official', 'deepseek-account']) {
+      const home = makeTempHome()
+      const mutateOps: Array<{ ns: string; ops: readonly SettingsPathOp[] }> = []
+      const store = new XiaoxinConfigStore({
+        dshHome: home,
+        services: {
+          settings: {
+            describe: () => [{
+              ns: 'agent-default-model',
+              value: { provider: legacyProvider, model: 'deepseek-flash', reasoningEffort: 'high' },
+            }],
+            mutate: vi.fn(async (ns: string, ops: readonly SettingsPathOp[]) => { mutateOps.push({ ns, ops }) }),
+            update: vi.fn(async () => {}),
+          },
+        },
+      })
+      await store.syncToHarnessSettings('http://127.0.0.1:18935')
+      expect(mutateOps).toEqual([{
+        ns: 'agent-default-model',
+        ops: [
+          { op: 'set', path: ['provider'], value: 'intranet' },
+          { op: 'set', path: ['model'], value: 'default' },
+          { op: 'unset', path: ['reasoningEffort'] },
+        ],
+      }])
+    }
+
+    // Preserves non-legacy user-configured providers untouched
+    const customHome = makeTempHome()
+    const customMutate = vi.fn(async () => {})
+    const customStore = new XiaoxinConfigStore({
+      dshHome: customHome,
+      services: {
+        settings: {
+          describe: () => [{ ns: 'agent-default-model', value: { provider: 'openai', model: 'gpt-4o' } }],
+          mutate: customMutate,
+          update: vi.fn(async () => {}),
+        },
+      },
+    })
+    await customStore.syncToHarnessSettings('http://127.0.0.1:18935')
+    expect(customMutate).not.toHaveBeenCalled()
+
+    // Logs a warning without throwing when settings.describe fails
+    const warn = vi.fn()
+    const failingStore = new XiaoxinConfigStore({
+      dshHome: makeTempHome(),
+      services: {
+        settings: {
+          describe: () => { throw new Error('settings unavailable') },
+          mutate: vi.fn(async () => {}),
+          update: vi.fn(async () => {}),
+        },
+        logger: { warn },
+      },
+    })
+    await failingStore.syncToHarnessSettings('http://127.0.0.1:18935')
+    expect(warn).toHaveBeenCalledWith(
+      'xiaoxin-desktop: failed clearing legacy public default model',
+      expect.any(Error),
+    )
   })
 })

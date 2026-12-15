@@ -23,11 +23,13 @@ import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { initProfile, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
-import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
+import { PROFILE_TEMPLATES, RETIRED_BUNDLES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
+const WEB_APP_BUNDLE = '@deepseek-ai/dsh-web-app'
+const XIAOXIN_DESKTOP_BUNDLE = '@deepseek-ai/dsh-intranet-desktop'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
@@ -169,7 +171,57 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
   writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceFile(), { mode: 0o600 })
 }
 
-/** Create the first external plugin profile without running a package manager. */
+/**
+ * Upgrade an existing Desktop profile manifest created by an earlier official DSH installation
+ * so `@deepseek-ai/dsh-intranet-desktop` is mounted and retired public bundles are dropped,
+ * while preserving user-installed external plugins and leaving already-upgraded or malformed
+ * manifests untouched.
+ * @param projectDir - Desktop profile directory (`$DSH_HOME/profiles/desktop`).
+ */
+export function ensureXiaoxinDesktopBundles(projectDir: string): void {
+  const manifestPath = join(projectDir, 'package.json')
+  if (!existsSync(manifestPath)) return
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  } catch (parseError) {
+    // Malformed profile manifests are left untouched so callers report the original JSON error.
+    void parseError
+    return
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return
+  const manifest = parsed as Record<string, unknown>
+  const dsh = manifest.dsh
+  if (typeof dsh !== 'object' || dsh === null || Array.isArray(dsh)) return
+  const profile = (dsh as Record<string, unknown>).profile
+  if (typeof profile !== 'object' || profile === null || Array.isArray(profile)) return
+  const rawBundles = (profile as Record<string, unknown>).bundles
+  if (!Array.isArray(rawBundles) || !rawBundles.every((item): item is string => typeof item === 'string')) return
+
+  const cleaned = rawBundles.filter(bundle => !RETIRED_BUNDLES.has(bundle))
+  const next = [...cleaned]
+  if (!next.includes(XIAOXIN_DESKTOP_BUNDLE)) {
+    const webIndex = next.indexOf(WEB_APP_BUNDLE)
+    if (webIndex >= 0) next.splice(webIndex + 1, 0, XIAOXIN_DESKTOP_BUNDLE)
+    else next.push(XIAOXIN_DESKTOP_BUNDLE)
+  }
+  if (next.length === rawBundles.length && next.every((value, index) => value === rawBundles[index])) return
+
+  const updated = {
+    ...manifest,
+    dsh: {
+      ...(dsh as Record<string, unknown>),
+      profile: {
+        ...(profile as Record<string, unknown>),
+        bundles: next,
+      },
+    },
+  }
+  writeJson(manifestPath, updated)
+}
+
+/** Create or upgrade the external plugin profile without running a package manager. */
 export function createPluginProfile(projectDir: string): void {
   initProfile(projectDir, WEB_PROFILE.bundles)
+  ensureXiaoxinDesktopBundles(projectDir)
 }

@@ -82,7 +82,7 @@
       name: '@deepseek-ai/dsh-agent-default-model'
       config:
         provider: intranet
-        model: qwen38-27b
+        model: default
 
     - id: jobs
       name: '@deepseek-ai/dsh-jobs-local'
