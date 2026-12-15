@@ -1,6 +1,6 @@
 /** Unit tests for the Dual-Source Desktop Toolbox (offline local + optional Web hub pull). */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -117,15 +117,58 @@ describe('XiaoxinToolboxService', () => {
     expect((await toolbox.snapshot()).skills.map(s => s.id)).toEqual(['zip-skill'])
   })
 
-  it('reports disconnected when no Web hub is enabled and pulls catalog outbound when connected', async () => {
+  it('reports disconnected when no Web hub is enabled and pulls real Web catalog, presets, and skills outbound when connected', async () => {
     const dshHome = makeTempHome()
     const store = new XiaoxinConfigStore({ dshHome })
-    const fetcher = vi.fn<typeof fetch>(async () => Response.json({
-      items: [
-        { id: 'audit-pack', kind: 'app', title: '项目审计专员包', description: '独立业务包', version: '1.2.0' },
-      ],
-    }))
-    const toolbox = new XiaoxinToolboxService({ dshHome, store, fetcher })
+    const fetchedUrls: string[] = []
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      fetchedUrls.push(url)
+      if (url === 'http://hub.local:8000/services/platform/api/open/v1/catalog') {
+        return Response.json({
+          ok: true,
+          services: [
+            {
+              id: 'doc',
+              title: '文档与 OFD 转换服务',
+              category: '文档处理',
+              description: '支持 OFD/Word/PDF 互转与抽取',
+              mode: 'native',
+              status: 'online',
+              mcp_tool_names: ['convert_document', 'extract_document'],
+              authorized: true,
+            },
+            {
+              id: 'secret-admin',
+              title: '未授权服务',
+              category: '管理',
+              description: '不应暴露给未授权密钥',
+              mode: 'native',
+              status: 'online',
+              mcp_tool_names: ['admin_op'],
+              authorized: false,
+            },
+          ],
+        })
+      }
+      if (url === 'http://hub.local:8000/services/platform/api/open/v1/directory/presets') {
+        return Response.json({
+          items: [{ id: 'writing-specialist', title: '材料写作专员', description: '公文材料起草', version: '2.0.0' }],
+        })
+      }
+      if (url === 'http://hub.local:8000/services/platform/api/open/v1/directory/skills') {
+        return Response.json({
+          items: [{ item: 'skill-sgcc-writing', title: '公文写作技能', description: '国网公文规范', version: '1.1.0' }],
+        })
+      }
+      return new Response('not found', { status: 404 })
+    })
+    const toolbox = new XiaoxinToolboxService({
+      dshHome,
+      store,
+      fetcher,
+      getBridgeOpenApiUrl: () => 'http://127.0.0.1:18935/api/open/v1',
+    })
 
     const offline = await toolbox.pullHubCatalog()
     expect(offline.cloudHubConnected).toBe(false)
@@ -140,14 +183,77 @@ describe('XiaoxinToolboxService', () => {
     const online = await toolbox.pullHubCatalog()
     expect(online.cloudHubConnected).toBe(true)
     expect(online.cloudCatalogStatus).toBe('available')
-    expect(online.cloudCatalog).toHaveLength(1)
-    expect(online.cloudCatalog[0]!.id).toBe('audit-pack')
-    expect(fetcher).toHaveBeenCalledOnce()
-    const [fetchUrl, fetchInit] = fetcher.mock.calls[0]!
-    expect(fetchUrl).toBe('http://hub.local:8000/api/open/v1/toolbox/catalog')
+    expect(online.cloudCatalog.map(item => item.id)).toEqual([
+      'doc',
+      'preset:writing-specialist',
+      'skill:skill-sgcc-writing',
+    ])
+    expect(online.cloudCatalog[0]).toMatchObject({
+      id: 'doc',
+      kind: 'mcp',
+      category: '文档处理',
+      status: 'online',
+      mcpTools: ['convert_document', 'extract_document'],
+      mcpMounted: false,
+    })
+    expect(fetchedUrls).toContain('http://hub.local:8000/services/platform/api/open/v1/catalog')
+    const [, fetchInit] = fetcher.mock.calls[0]!
     expect(fetchInit).toMatchObject({
       method: 'GET',
       headers: { authorization: 'Bearer ak-catalog-token' },
     })
+
+    // One-click loopback Streamable-HTTP MCP mount writes zero secrets to disk
+    const mounted = await toolbox.mountHubMcpService('doc')
+    expect(mounted.serverName).toBe('hub-doc')
+    expect(mounted.url).toBe('http://127.0.0.1:18935/api/open/v1/doc/mcp')
+    const rawMcpJson = readFileSync(toolbox.mcpConfigPath, 'utf8')
+    expect(rawMcpJson).toContain('http://127.0.0.1:18935/api/open/v1/doc/mcp')
+    expect(rawMcpJson).not.toContain('ak-catalog-token')
+
+    const refreshed = await toolbox.pullHubCatalog()
+    expect(refreshed.cloudCatalog.find(item => item.id === 'doc')?.mcpMounted).toBe(true)
+  })
+
+  it('lists curated bundled plugins and toggles enabled state while recording decision in seeded ledger', async () => {
+    const dshHome = makeTempHome()
+    const store = new XiaoxinConfigStore({ dshHome })
+    const profileDir = join(dshHome, 'profiles', 'desktop')
+    const sharedPluginDir = join(dshHome, 'profiles', 'node_modules', 'dsh-md-plus')
+    mkdirSync(profileDir, { recursive: true })
+    mkdirSync(sharedPluginDir, { recursive: true })
+    writeFileSync(join(sharedPluginDir, 'package.json'), JSON.stringify({ name: 'dsh-md-plus', version: '0.6.2' }))
+    writeFileSync(join(profileDir, 'package.json'), JSON.stringify({
+      name: '@dsh-profile/desktop',
+      dsh: {
+        profile: {
+          bundles: ['@deepseek-ai/dsh-intranet-desktop', 'dsh-md-plus'],
+        },
+      },
+    }))
+
+    const toolbox = new XiaoxinToolboxService({ dshHome, store })
+    const initial = toolbox.listBundledPlugins()
+    expect(initial.length).toBeGreaterThanOrEqual(15)
+    expect(initial.find(item => item.npmName === 'dsh-md-plus')).toMatchObject({
+      installed: true,
+      enabled: true,
+    })
+
+    // Disable installed plugin
+    const disabled = await toolbox.toggleBundledPlugin('dsh-md-plus', false)
+    expect(disabled.requiresRestart).toBe(true)
+    expect(disabled.snapshot.bundledPlugins.find(item => item.npmName === 'dsh-md-plus')?.enabled).toBe(false)
+    const ledger = JSON.parse(readFileSync(join(profileDir, '.xiaoxin-seeded-plugins.json'), 'utf8')) as {
+      seededIds: string[]
+    }
+    expect(ledger.seededIds).toContain('dsh-md-plus')
+
+    // Re-enable installed plugin
+    const enabled = await toolbox.toggleBundledPlugin('dsh-md-plus', true)
+    expect(enabled.snapshot.bundledPlugins.find(item => item.npmName === 'dsh-md-plus')?.enabled).toBe(true)
+
+    // Reject enabling an uninstalled plugin loudly
+    await expect(toolbox.toggleBundledPlugin('dsh-xmind-excel', true)).rejects.toThrow('尚未在本地安装')
   })
 })

@@ -32,7 +32,7 @@
 1. **零预置与零默认预填**：代码与安装包不预置任何内网模型名、API 地址或 Key，首次打开全部输入框默认留空。
 2. **极简三输入框**：页面默认提供三个留空输入框——**模型名**、**API 地址**（示例 `http://<ip>:19000/lmp-cloud-ias-server/api/llm`，标准模式下由 DSH 自动拼接 `/chat/completions`，也可展开高级五要素切为精确完整路径）与 **Key**。
 3. **Authorization 头原样透传**：用户填入的 Key 即 `Authorization` 请求头的完整值（是否携带 `Bearer ` 由用户自行填写），写入 provider 的 `headers.Authorization` 原样发出且覆盖默认 `Bearer` 拼装，程序不自动追加前缀。
-4. **写入与落盘行为**：保存后写入自定义 provider `intranet`（`api: openai-completions`，默认 `contextWindow: 200000`、`maxTokens: 100000`，配置页不展示这两项但设置页可改），并将其设为默认模型（`agent-default-model`），随后进入主界面；后续在设置页可继续修改这三项；Key 仅保存在用户本机 DSH 配置或原生 `credentials` 中，绝不入库。
+4. **写入与落盘行为**：保存后写入自定义 provider `intranet`（`api: openai-completions`，默认 `contextWindow: 128000`、`maxTokens: 16384`，配合 `compaction-basic` 按窗口比例计算的 `headroomRatio = 0.08` 封顶 `65536` 避免中小窗口反复双压缩，配置页不展示这两项但设置页可改），并将其设为默认模型（`agent-default-model`），随后进入主界面；后续在设置页可继续修改；Key 仅保存在用户本机 DSH 配置或原生 `credentials` 中，绝不入库。
 5. **展示触发条件**：当且仅当内网 provider 未配齐（模型名、API 地址、Key 任一为空）时展示内网配置页；不再检查 DeepSeek 登录态或 `apiKeyEnv`。
 6. **预确认与减法**：预确认网页端欢迎提示（`ui-settings-general.welcomeNoticeVersion`）并关闭上游凭据引导（`ui-settings-models.credentialOnboarding: false`）；不再依赖外部 `@dsh-audit/llm-endpoint-provider`。
 
@@ -61,3 +61,4 @@
 | 2026-12-14 | 完成 `xiaoxin-desktop-geek-v1`（ADR 0001）全栈实现：公网模块物理裁剪、本地 `127.0.0.1:18935` 双用途回环桥、5 要素内网直连与可选单向 Web 底座同步、4+1 通用预设与 9 项离线技能、本机记忆库、双源工具箱、青衡品牌、Windows 未签名 CI 与开发后三道防线规范（`I1`–`I7`） | `#1`–`#7` |
 | 2026-12-15 | 归档 `2026-12-15-xiaoxin-desktop-geek-v1` 至 `openspec/changes/archive/`，将 5 大能力域增量（含新增 `local-cloud-bridge` 与直连内网模型零默认预填）合入 `openspec/specs/`，并通过 GitHub Actions `windows-latest` 未签名 `.exe` 打包与打包运行时冒烟 | `#1`–`#7` |
 | 2026-12-15 | 全面替换应用/托盘图标与 Windows NSIS 安装/卸载页视觉、青衡配色及 8 国安装器文案；补齐旧版桌面/Web Profile 启动自动注入 `@deepseek-ai/dsh-intranet-desktop` 与失效官方默认模型（含 `reasoningEffort`）清理；应用内主页标题与徽章收敛为「渝电小信 桌面极客版」 | `#1`–`#7` |
+| 2026-12-15 | 归档 `2026-12-15-xiaoxin-desktop-web-parity-v2`：构建期自动拉取/净化并内置 13 精选社区插件 + 2 官方扩展进单 `.exe` 与首启幂等播种；注册左侧栏顶级「工具箱」工作台；对接真实 Web 底座 `/services/platform/api/open/v1/*` 双路径协商、`/catalog` + `/directory/{presets,skills}` 与一键回环 MCP 挂载；随包分发零依赖 `dsh-open.py` CLI；将 `compaction-basic` 余量改为按窗口比例计算（`headroomRatio = 0.08` 封顶 64K）并将直连模型默认值收敛为 `128K / 16K` 根治反复双压缩死循环 | `#1`–`#7` |

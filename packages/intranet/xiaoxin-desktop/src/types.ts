@@ -36,9 +36,9 @@ export interface IntranetModelNode {
   readonly hasApiKey?: boolean
   /** Optional JSON object shallow-merged into outgoing chat/messages request bodies. */
   readonly extraBody?: Readonly<Record<string, unknown>>
-  /** Advertised context window in tokens (defaults to 200000). */
+  /** Advertised context window in tokens (defaults to 128000). */
   readonly contextWindow: number
-  /** Advertised max output tokens (defaults to 100000). */
+  /** Advertised max output tokens (defaults to 16384). */
   readonly maxTokens: number
   /** Whether this route is active and synced into `llm-pi-ai`. */
   readonly enabled: boolean
@@ -56,6 +56,8 @@ export interface CloudHubConfig {
   readonly hasApiKey?: boolean
   /** Logical model tier IDs last pulled from the hub (e.g. `dsh-fast`, `dsh-default`). */
   readonly syncedModels: readonly string[]
+  /** Auto-negotiated Web hub Open-Gateway prefix (e.g. `/services/platform` or empty string). */
+  readonly openApiPrefix?: string
   /** Epoch milliseconds of the last successful outbound model sync. */
   readonly lastSyncedAt?: number
 }
@@ -148,6 +150,8 @@ export interface ProbeResult {
   readonly message: string
   readonly targetUrl?: string
   readonly models?: readonly string[]
+  /** Negotiated Open-Gateway prefix (`'/services/platform'` or `''`) when probing a Web hub. */
+  readonly openApiPrefix?: string
 }
 
 /** Seven memory categories compatible with local `.dsh-meow/memory.db`. */
@@ -234,19 +238,38 @@ export interface LocalMcpServerSpec {
   readonly disabled?: boolean
 }
 
+/** Status projection of one curated Web-parity plugin bundled with Xiaoxin Desktop. */
+export interface BundledPluginStatus {
+  readonly id: string
+  readonly npmName: string
+  readonly version: string
+  readonly title: string
+  readonly description: string
+  readonly source: 'community' | 'official'
+  readonly defaultEnabled: boolean
+  readonly installed: boolean
+  readonly enabled: boolean
+}
+
 /** Remote catalog item pulled outbound from an optional connected Web hub. */
 export interface CloudCatalogItem {
   readonly id: string
-  readonly kind: 'plugin' | 'skill' | 'mcp' | 'preset' | 'app'
+  readonly kind: 'service' | 'plugin' | 'skill' | 'mcp' | 'preset' | 'app'
   readonly title: string
   readonly description: string
   readonly version: string
+  readonly category?: string
+  readonly status?: string
+  readonly mcpTools?: readonly string[]
+  readonly mcpMounted?: boolean
   readonly downloadUrl?: string
 }
 
 /** Complete Desktop Toolbox state snapshot. */
 export interface ToolboxSnapshot {
   readonly skillsDir: string
+  readonly bridgeOpenApiUrl?: string
+  readonly bundledPlugins: readonly BundledPluginStatus[]
   readonly skills: readonly InstalledSkillRecord[]
   readonly mcpServers: Readonly<Record<string, LocalMcpServerSpec>>
   readonly customPresets: readonly CustomPresetRecord[]

@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BUNDLED_GENERAL_SKILL_IDS, installBundledSkills } from '../src/skills-installer.ts'
+import { BUNDLED_GENERAL_SKILL_IDS, installBundledCli, installBundledSkills } from '../src/skills-installer.ts'
 
 const tempDirs: string[] = []
 function makeTempHome(): string {
@@ -37,6 +37,18 @@ describe('installBundledSkills and built-in presets', () => {
     expect(second.installed).toEqual([])
     expect(second.skipped).toHaveLength(BUNDLED_GENERAL_SKILL_IDS.length)
     expect(readFileSync(editedPath, 'utf8')).toBe(customMarker)
+  })
+
+  it('installs zero-dependency dsh-open.py CLI plus POSIX and Windows shims under $DSH_HOME/bin/', () => {
+    const dshHome = makeTempHome()
+    const res = installBundledCli(dshHome)
+    expect(res.installed).toBe(true)
+    expect(existsSync(join(dshHome, 'bin', 'dsh-open.py'))).toBe(true)
+    expect(existsSync(join(dshHome, 'bin', 'dsh-open'))).toBe(true)
+    expect(existsSync(join(dshHome, 'bin', 'dsh-open.cmd'))).toBe(true)
+    const pySource = readFileSync(join(dshHome, 'bin', 'dsh-open.py'), 'utf8')
+    expect(pySource).toContain('urllib.request')
+    expect(pySource).not.toContain('import httpx')
   })
 
   it('ships workspace-relative specialist preset patches with zero hardcoded container workspace paths', () => {

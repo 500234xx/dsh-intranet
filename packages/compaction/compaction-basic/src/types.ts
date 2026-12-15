@@ -14,9 +14,17 @@ import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
 
 /** Policy fields shared by the default policy and exact model overrides. */
 export interface CompactionPolicyConfig {
-  /** Window fraction for pressure; capped at context window minus reserved output and `headroomTokens`. Defaults to `0.8`. */
+  /** Window fraction for pressure; capped at context window minus reserved output and resolved headroom. Defaults to `0.8`. */
   thresholdRatio?: number
-  /** Additional pressure headroom beyond the routed output reservation. Non-negative integer; defaults to `65536`. */
+  /**
+   * Additional pressure headroom as a fraction of the model context window (capped at `65536` tokens);
+   * mutually exclusive with `headroomTokens`. Defaults to `0.08`.
+   */
+  headroomRatio?: number
+  /**
+   * Absolute additional pressure headroom beyond the routed output reservation;
+   * mutually exclusive with `headroomRatio`. Non-negative integer.
+   */
   headroomTokens?: number
   /** Recent context retained as a fraction of context window minus reserved output tokens. Defaults to `0.16`. */
   retainRatio?: number
@@ -26,7 +34,10 @@ export interface CompactionPolicyConfig {
   summarizationProvider?: string
   /** Summary model; set together with `summarizationProvider`, or inherit the conversation target. */
   summarizationModel?: string
-  /** Provider generation cap for summarization. Defaults to the resolved `headroomTokens`; an explicit cap must be positive. */
+  /**
+   * Provider generation cap for summarization. Defaults to explicit `headroomTokens` when set,
+   * otherwise `16384`; an explicit cap must be positive.
+   */
   maxTokens?: number
   /** Extra attempts after the first compaction when pressure remains above threshold. Defaults to `1`. */
   compactionRetries?: number
@@ -50,6 +61,11 @@ export interface BasicCompactionConfig extends CompactionPolicyConfig {
   auto?: boolean
 }
 
+/** Exactly one validated headroom form. */
+export type ResolvedHeadroom =
+  | { readonly headroomRatio: number; readonly headroomTokens?: never }
+  | { readonly headroomRatio?: never; readonly headroomTokens: number }
+
 /** Exactly one validated retention form. */
 export type ResolvedRetention =
   | { readonly retainRatio: number; readonly retainTokens?: never }
@@ -58,7 +74,6 @@ export type ResolvedRetention =
 /** Validated policy fields shared before and after exact-target matching. */
 interface ResolvedPolicyFields {
   readonly thresholdRatio: number
-  readonly headroomTokens: number
   readonly summarizationProvider: string
   readonly summarizationModel: string
   readonly maxTokens: number
@@ -67,18 +82,21 @@ interface ResolvedPolicyFields {
 }
 
 /** Validated immutable config whose target-specific defaults remain unresolved. */
-export type ResolvedConfig = ResolvedPolicyFields & ResolvedRetention & {
+export type ResolvedConfig = ResolvedPolicyFields & ResolvedHeadroom & ResolvedRetention & {
   readonly modelPolicies: readonly Readonly<ModelCompactPolicyConfig>[]
   readonly auto: boolean
 }
 
 /** Fully merged policy for one routed conversation target, before capacity scaling. */
-export type ResolvedTargetPolicy = ResolvedPolicyFields & ResolvedRetention & {
+export type ResolvedTargetPolicy = ResolvedPolicyFields & ResolvedHeadroom & ResolvedRetention & {
   readonly target: Pick<LlmCallConfig, 'provider' | 'model'>
 }
 
 /** One routed model's concrete pressure and retention budget. */
-export type ResolvedCompactSpec = Omit<ResolvedTargetPolicy, 'retainRatio' | 'retainTokens' | 'headroomTokens'> & {
+export type ResolvedCompactSpec = Omit<
+  ResolvedTargetPolicy,
+  'retainRatio' | 'retainTokens' | 'headroomRatio' | 'headroomTokens'
+> & {
   /** Adapter-declared full window; token budgets below exclude reserved output tokens. */
   readonly contextWindow: number
   readonly thresholdTokens: number

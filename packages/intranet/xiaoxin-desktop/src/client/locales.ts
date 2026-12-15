@@ -7,6 +7,7 @@ export const zh = {
 
   'nav.intranetModels': '内网模型与服务',
   'nav.toolbox': '桌面工具箱',
+  'nav.sidebarToolbox': '工具箱',
   'nav.memory': '个人记忆',
 
   'common.loading': '正在加载…',
@@ -115,12 +116,21 @@ export const zh = {
   'memory.errContentRequired': '记忆内容不能为空。',
 
   'toolbox.title': '双源桌面工具箱',
-  'toolbox.subtitle': '支持 100% 纯离线本地管理技能、MCP 服务、自定义数字员工与本地 .tgz 插件包；已连接 Web 底座时可按需单向拉取已授权目录。',
+  'toolbox.subtitle': '集中管理预装精选离线插件、本地技能、MCP 服务、自定义数字员工与本地 .tgz 插件包；已连接 Web 底座时可一键拉取服务目录并接入 MCP。',
+  'toolbox.tabBundled': '内置精选插件',
   'toolbox.tabSkills': '本地技能（Skills）',
   'toolbox.tabMcp': 'MCP 服务配置',
   'toolbox.tabPresets': '自定义数字员工',
   'toolbox.tabPlugins': '离线插件包（.tgz）',
-  'toolbox.tabCloud': 'Web 底座目录（可选）',
+  'toolbox.tabCloud': 'Web 底座目录',
+  'toolbox.bundledHint': '全部精选通用办公插件已随安装包离线预置；启停变更将在下次重启桌面客户端后生效。',
+  'toolbox.bundledSourceOfficial': '官方内置',
+  'toolbox.bundledSourceCommunity': '精选离线',
+  'toolbox.bundledNotInstalled': '未随当前包预装',
+  'toolbox.bundledEnableButton': '启用',
+  'toolbox.bundledDisableButton': '停用',
+  'toolbox.bundledToggleSaved': '插件启停状态已更新，重启渝电小信桌面版后生效。',
+  'toolbox.openPluginManager': '打开原生插件管理器',
   'toolbox.skillsDirLabel': '技能目录',
   'toolbox.skillIdLabel': '技能目录标识（英文短横线）',
   'toolbox.skillIdPlaceholder': '例如 my-check-skill',
@@ -147,14 +157,19 @@ export const zh = {
   'toolbox.pluginPathLabel': '本地插件包路径（.tgz 或插件目录，例如 dsh-audit-plugin 离线包）',
   'toolbox.pluginPathPlaceholder': '输入本机绝对路径，如 <本地目录>/dsh-audit-plugin.tgz',
   'toolbox.pluginInstallButton': '调用原生插件管理器安装',
-  'toolbox.cloudDisconnected': '当前未连接「渝电小信 Web 底座」。如需拉取单位共享技能或工具包，请先在「内网模型与服务」中配置 Web 底座连接。',
+  'toolbox.cloudDisconnected': '当前未连接「渝电小信 Web 底座」。如需拉取单位共享服务、技能或接入云端 MCP，请先在「设置 → 内网模型与服务」中配置 Web 底座连接。',
   'toolbox.cloudRefreshButton': '从 Web 底座刷新目录',
   'toolbox.cloudEmpty': 'Web 底座未返回可拉取的工具箱目录条目。',
+  'toolbox.cloudMountMcpButton': '一键接入 MCP',
+  'toolbox.cloudMcpMountedBadge': '已接入本机 MCP',
+  'toolbox.cloudMcpMountedNotice': '已将 Web 底座服务接入本机 MCP（经 127.0.0.1 回环桥自动鉴权）。',
+  'toolbox.cloudMountComboButton': '一键接入组合 MCP（全部授权服务）',
 } as const
 
 /** Locale keys for the `xiaoxin.desktop` namespace. */
 export type XiaoxinDesktopLocaleKey = keyof typeof zh
 
+/** English UI copy dictionary for the `xiaoxin.desktop` namespace. */
 export const en: Record<XiaoxinDesktopLocaleKey, string> = {
   'brand.name': 'Xiaoxin Desktop',
   'brand.edition': 'Intranet Geek Edition',
@@ -162,6 +177,7 @@ export const en: Record<XiaoxinDesktopLocaleKey, string> = {
 
   'nav.intranetModels': 'Intranet Models & Services',
   'nav.toolbox': 'Desktop Toolbox',
+  'nav.sidebarToolbox': 'Toolbox',
   'nav.memory': 'Personal Memory',
 
   'common.loading': 'Loading…',
@@ -270,12 +286,21 @@ export const en: Record<XiaoxinDesktopLocaleKey, string> = {
   'memory.errContentRequired': 'Memory content is required.',
 
   'toolbox.title': 'Dual-Source Desktop Toolbox',
-  'toolbox.subtitle': 'Manage local skills, MCP servers, custom digital employees, and local .tgz plugin packages 100% offline; optionally pull authorized packages from a connected Web hub.',
+  'toolbox.subtitle': 'Manage pre-bundled curated offline plugins, local skills, MCP servers, custom digital employees, and local .tgz packages; pull authorized services and mount MCP when connected to a Web Hub.',
+  'toolbox.tabBundled': 'Bundled Plugins',
   'toolbox.tabSkills': 'Local Skills',
   'toolbox.tabMcp': 'MCP Servers',
   'toolbox.tabPresets': 'Custom Personas',
   'toolbox.tabPlugins': 'Offline Plugins (.tgz)',
-  'toolbox.tabCloud': 'Web Hub Catalog (Optional)',
+  'toolbox.tabCloud': 'Web Hub Catalog',
+  'toolbox.bundledHint': 'Curated general office plugins are bundled offline inside the installer; toggle changes take effect after restarting Xiaoxin Desktop.',
+  'toolbox.bundledSourceOfficial': 'Official Built-in',
+  'toolbox.bundledSourceCommunity': 'Curated Offline',
+  'toolbox.bundledNotInstalled': 'Not bundled in this build',
+  'toolbox.bundledEnableButton': 'Enable',
+  'toolbox.bundledDisableButton': 'Disable',
+  'toolbox.bundledToggleSaved': 'Plugin status updated. Restart Xiaoxin Desktop to apply changes.',
+  'toolbox.openPluginManager': 'Open Native Plugin Manager',
   'toolbox.skillsDirLabel': 'Skills Directory',
   'toolbox.skillIdLabel': 'Skill Directory ID (kebab-case)',
   'toolbox.skillIdPlaceholder': 'e.g. my-check-skill',
@@ -302,7 +327,11 @@ export const en: Record<XiaoxinDesktopLocaleKey, string> = {
   'toolbox.pluginPathLabel': 'Local Plugin Package Path (.tgz or directory, e.g. dsh-audit-plugin)',
   'toolbox.pluginPathPlaceholder': 'Enter an absolute local path to a .tgz archive or directory',
   'toolbox.pluginInstallButton': 'Install via Native Plugin Manager',
-  'toolbox.cloudDisconnected': 'Not connected to a Xiaoxin Web Hub. Configure an optional Web Hub connection under Intranet Models & Services to pull shared catalog items.',
+  'toolbox.cloudDisconnected': 'Not connected to a Xiaoxin Web Hub. Configure an optional Web Hub connection under Settings -> Intranet Models & Services to pull shared catalog items.',
   'toolbox.cloudRefreshButton': 'Refresh Catalog from Web Hub',
   'toolbox.cloudEmpty': 'The connected Web Hub returned no toolbox catalog items.',
+  'toolbox.cloudMountMcpButton': 'Mount as MCP',
+  'toolbox.cloudMcpMountedBadge': 'MCP Mounted',
+  'toolbox.cloudMcpMountedNotice': 'Mounted Web Hub service as a local MCP server via the 127.0.0.1 loopback bridge.',
+  'toolbox.cloudMountComboButton': 'Mount Combined Hub MCP (All Authorized Services)',
 }

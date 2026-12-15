@@ -85,6 +85,8 @@ function createMockApi(snapshot: XiaoxinConfigSnapshot) {
     saveCustomPreset: vi.fn(),
     deleteCustomPreset: vi.fn(),
     installPlugin: vi.fn(),
+    toggleBundledPlugin: vi.fn(),
+    mountHubMcp: vi.fn(),
     pullHubCatalog: vi.fn(),
   }
   return { api, spies: { probeModel, deleteModel, upsertModel, saveHub } }

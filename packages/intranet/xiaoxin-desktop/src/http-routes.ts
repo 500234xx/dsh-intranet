@@ -32,6 +32,8 @@ export interface XiaoxinRouteExtensions {
     saveCustomPreset(body: Record<string, unknown>): Promise<unknown>
     deleteCustomPreset(body: Record<string, unknown>): Promise<unknown>
     installPlugin(body: Record<string, unknown>): Promise<unknown>
+    toggleBundledPlugin(body: Record<string, unknown>): Promise<unknown>
+    mountHubMcp(body: Record<string, unknown>): Promise<unknown>
     pullHubCatalog(): Promise<unknown>
   }
 }
@@ -194,6 +196,7 @@ export function registerXiaoxinHttpRoutes(
     const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : ''
     const inlineKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : undefined
     let syncedModels: readonly string[] | undefined
+    let openApiPrefix: string | undefined
     let lastSyncedAt: number | undefined
     if (enabled && body.syncModels !== false) {
       const token = (inlineKey && inlineKey !== '') ? inlineKey : await store.resolveSecret(store.getConfig().cloudHub.apiKeyRef)
@@ -202,6 +205,7 @@ export function registerXiaoxinHttpRoutes(
         return jsonResponse({ ok: false, error: probe.message, probe }, 400)
       }
       syncedModels = probe.models
+      openApiPrefix = probe.openApiPrefix
       lastSyncedAt = Date.now()
     }
     await store.updateCloudHub({
@@ -210,6 +214,7 @@ export function registerXiaoxinHttpRoutes(
       ...(inlineKey !== undefined && inlineKey !== '' ? { apiKey: inlineKey } : {}),
       ...(body.clearApiKey === true ? { clearApiKey: true } : {}),
       ...(syncedModels === undefined ? {} : { syncedModels }),
+      ...(openApiPrefix === undefined ? {} : { openApiPrefix }),
       ...(lastSyncedAt === undefined ? {} : { lastSyncedAt }),
       ...(body.setAsDefault === true ? { setAsDefault: true } : {}),
     }, bridge.origin)
@@ -225,6 +230,7 @@ export function registerXiaoxinHttpRoutes(
       enabled: true,
       baseUrl: current.baseUrl,
       ...(probe.models === undefined ? {} : { syncedModels: probe.models }),
+      ...(probe.openApiPrefix === undefined ? {} : { openApiPrefix: probe.openApiPrefix }),
       lastSyncedAt: Date.now(),
     }, bridge.origin)
     return jsonResponse({ ok: true, probe, snapshot: await store.snapshot(bridge.origin) })
@@ -291,6 +297,12 @@ export function registerXiaoxinHttpRoutes(
     })
     mount('/api/xiaoxin-desktop/toolbox/plugin-install', ['POST'], async (request) => {
       return jsonResponse(await toolbox.installPlugin(await readJsonBody(request)))
+    })
+    mount('/api/xiaoxin-desktop/toolbox/bundled-plugin-toggle', ['POST'], async (request) => {
+      return jsonResponse(await toolbox.toggleBundledPlugin(await readJsonBody(request)))
+    })
+    mount('/api/xiaoxin-desktop/toolbox/hub-mcp-mount', ['POST'], async (request) => {
+      return jsonResponse(await toolbox.mountHubMcp(await readJsonBody(request)))
     })
     mount('/api/xiaoxin-desktop/toolbox/hub-catalog', ['GET'], async () => {
       return jsonResponse(await toolbox.pullHubCatalog())

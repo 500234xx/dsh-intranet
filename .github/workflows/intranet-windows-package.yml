@@ -56,15 +56,30 @@ jobs:
         shell: pwsh
         run: python tools/intranet-check.py --strict
 
-      - name: Run zero-egress and Xiaoxin desktop unit tests
+      - name: Run zero-egress, compaction, and Xiaoxin desktop unit tests
         shell: pwsh
-        run: pnpm exec vitest run apps/desktop/tests/intranet-egress.spec.ts apps/desktop/tests/prepare-intranet-plugins.spec.ts packages/intranet/xiaoxin-desktop/tests/
+        run: pnpm exec vitest run apps/desktop/tests/intranet-egress.spec.ts apps/desktop/tests/prepare-intranet-plugins.spec.ts apps/desktop/tests/project-manager.spec.ts packages/compaction/compaction-basic/tests/compaction-basic.spec.ts packages/intranet/xiaoxin-desktop/tests/
 
-      - name: Stage optional offline intranet plugins manifest
+      - name: Fetch, sanitize, and stage curated offline intranet plugins
         shell: pwsh
         run: |
-          node apps/desktop/scripts/prepare-intranet-plugins.mjs --out apps/desktop/.desktop-build/intranet-plugins
-          echo "DSH_INTRANET_PREBUNDLED_PLUGINS_DIR=$PWD/apps/desktop/.desktop-build/intranet-plugins" >> $env:GITHUB_ENV
+          $argsList = @('apps/desktop/scripts/prepare-intranet-plugins.mjs', '--fetch', '--require-all', '--out', 'apps/desktop/.desktop-build/intranet-plugins')
+          if ($env:DSH_INTRANET_ENABLE_UNIVER_OFFICE -eq '0') {
+            $argsList += '--disable-univer-office'
+          }
+          & node @argsList
+          if ($LASTEXITCODE -ne 0) { throw "prepare-intranet-plugins.mjs failed with exit code $LASTEXITCODE" }
+          $manifestPath = "apps/desktop/.desktop-build/intranet-plugins/intranet-plugins-manifest.json"
+          $manifest = Get-Content -Raw -Path $manifestPath | ConvertFrom-Json
+          $stagedCount = @($manifest.staged).Count
+          $missingCount = @($manifest.missing).Count
+          $expectedStaged = if ($env:DSH_INTRANET_ENABLE_UNIVER_OFFICE -eq '0') { 12 } else { 13 }
+          Write-Host "Staged curated plugins: $stagedCount (expected $expectedStaged), missing: $missingCount, schemaVersion: $($manifest.schemaVersion)"
+          if ($manifest.schemaVersion -ne 2 -or $missingCount -gt 0 -or $stagedCount -lt $expectedStaged -or -not (Test-Path "apps/desktop/.desktop-build/intranet-plugins/node_modules")) {
+            throw "Prebundled intranet plugins staging verification failed: schemaVersion=$($manifest.schemaVersion) staged=$stagedCount expected=$expectedStaged missing=$missingCount"
+          }
+          $prebundledPath = (Resolve-Path "apps/desktop/.desktop-build/intranet-plugins").Path
+          "DSH_INTRANET_PREBUNDLED_PLUGINS_DIR=$prebundledPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Check Windows packaging configuration and toolchain
         shell: pwsh

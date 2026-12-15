@@ -108,6 +108,7 @@ interface RuntimeResources {
   readonly node: string
   readonly pnpm: string
   readonly dsh: string
+  readonly prebundledPlugins: string
 }
 
 function runtimeResources(): RuntimeResources {
@@ -119,7 +120,9 @@ function runtimeResources(): RuntimeResources {
       : join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs'))
   const dsh = (development ? process.env.DSH_DESKTOP_DSH_DIR : undefined)
     ?? (development ? join(app.getAppPath(), '.desktop-build', 'development', 'project') : join(app.getAppPath(), 'dsh'))
-  return { node, nodeBin, pnpm, dsh }
+  const prebundledPlugins = process.env.DSH_INTRANET_PREBUNDLED_PLUGINS_DIR?.trim()
+    || (development ? join(app.getAppPath(), '.desktop-build', 'intranet-plugins') : join(process.resourcesPath, 'intranet-plugins'))
+  return { node, nodeBin, pnpm, dsh, prebundledPlugins }
 }
 
 function developmentPrimaryRuntime(): string {
@@ -375,7 +378,11 @@ async function main(): Promise<void> {
       resources.dsh,
       activeProject,
       hostInspectPort,
-      { ...hostEnvironment, DSH_CLIENT_VERSION: clientVersion },
+      {
+        ...hostEnvironment,
+        DSH_CLIENT_VERSION: clientVersion,
+        DSH_INTRANET_PREBUNDLED_PLUGINS_DIR: resources.prebundledPlugins,
+      },
       onFailure,
       primaryRuntime,
       resources,

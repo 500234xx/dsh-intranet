@@ -1,4 +1,17 @@
-/* Shared Qingheng light/dark styling for Xiaoxin Desktop settings sections. */
+/* Shared Qingheng light/dark styling for Xiaoxin Desktop settings sections and top-level panels. */
+
+.panelShell {
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px 32px 48px;
+  box-sizing: border-box;
+  background: var(--dsw-alias-bg-base, transparent);
+}
+
+.panelInner {
+  max-width: 960px;
+  margin: 0 auto;
+}
 
 .page {
   display: flex;

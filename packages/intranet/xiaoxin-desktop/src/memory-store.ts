@@ -171,6 +171,7 @@ export function resolveLocalMemoryDbPath(dshHome: string, overridePath?: string)
  * Local SQLite personal memory repository with zero cloud dependency.
  */
 export class LocalMemoryStore {
+  /** Absolute path to the local SQLite memory database file. */
   readonly dbPath: string
 
   /** @param dshHome - `$DSH_HOME` root directory. @param overridePath - optional SQLite path override. */

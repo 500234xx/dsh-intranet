@@ -308,16 +308,16 @@ async function compactIfNeeded(
 }
 
 describe('compact configuration and defaults', () => {
-  it('uses low-friction service-wide defaults', () => {
+  it('uses low-friction proportional service-wide defaults', () => {
     const resolved = resolveConfig({})
 
     expect(resolved).toEqual({
       thresholdRatio: 0.8,
-      headroomTokens: 65_536,
+      headroomRatio: 0.08,
       retainRatio: 0.16,
       summarizationProvider: '',
       summarizationModel: '',
-      maxTokens: 65_536,
+      maxTokens: 16_384,
       compactionRetries: 1,
       maxOverflowRetries: 1,
       modelPolicies: [],
@@ -326,7 +326,7 @@ describe('compact configuration and defaults', () => {
     expect(Object.isFrozen(resolved)).toBe(true)
   })
 
-  it('defaults summary generation to headroom and preserves explicit caps', () => {
+  it('defaults summary generation to explicit headroom and preserves explicit caps', () => {
     const target = { provider: MODEL, model: MODEL }
     expect(resolveConfig({ headroomTokens: 16_384 }).maxTokens).toBe(16_384)
     expect(resolveConfig({ headroomTokens: 0, maxTokens: 32 }).maxTokens).toBe(32)
@@ -341,6 +341,12 @@ describe('compact configuration and defaults', () => {
       maxTokens: 512,
       modelPolicies: [{ ...target, headroomTokens: 0, maxTokens: 32 }],
     }), target).maxTokens).toBe(32)
+    expect(resolveTargetPolicy(resolveConfig({
+      headroomTokens: 4_096,
+      modelPolicies: [{ ...target, headroomRatio: 0.1 }],
+    }), target)).toMatchObject({ headroomRatio: 0.1 })
+    expect(() => resolveConfig({ headroomRatio: 0.1, headroomTokens: 4_096 }))
+      .toThrow(/headroomRatio and headroomTokens are mutually exclusive/)
   })
 
   it('rejects a zero summary cap inherited from headroom', () => {
@@ -429,12 +435,17 @@ describe('compact configuration and defaults', () => {
   })
 
   it.each([
+    [32_768, 4_096, 26_051, 4_587],
+    [65_536, 8_192, 52_102, 9_175],
+    [128_000, 0, 102_400, 20_480],
+    [128_000, 16_384, 101_376, 17_858],
+    [200_000, 16_384, 160_000, 29_378],
     [1_048_576, 256_000, 727_040, 126_812],
     [1_000_000, 0, 800_000, 160_000],
     [1_000_000, 100_000, 800_000, 144_000],
     [1_000_000, 134_464, 800_000, 138_485],
     [1_000_000, 256_000, 678_464, 119_040],
-  ])('reserves 64K headroom in window %i with output cap %i', (window, output, threshold, retained) => {
+  ])('scales proportional headroom (capped at 64K) in window %i with output cap %i', (window, output, threshold, retained) => {
     const policy = resolveTargetPolicy(resolveConfig({}), { provider: MODEL, model: MODEL })
 
     expect(resolveCompactSpec(policy, window, output)).toMatchObject({
@@ -510,7 +521,11 @@ describe('compact configuration and defaults', () => {
       [{ headroomTokens: -1 }, /headroomTokens.*non-negative integer/],
       [{ headroomTokens: 0.5 }, /headroomTokens.*non-negative integer/],
       [{ headroomTokens: '65536' }, /headroomTokens.*non-negative integer/],
+      [{ headroomRatio: 0 }, /headroomRatio.*\(0, 1\]/],
+      [{ headroomRatio: -0.1 }, /headroomRatio.*\(0, 1\]/],
+      [{ headroomRatio: 1.5 }, /headroomRatio.*\(0, 1\]/],
       [{ modelPolicies: [{ provider: MODEL, model: MODEL, headroomTokens: -1 }] }, /headroomTokens.*non-negative integer/],
+      [{ modelPolicies: [{ provider: MODEL, model: MODEL, headroomRatio: 0 }] }, /headroomRatio.*\(0, 1\]/],
       [{ compactionRetries: -1 }, /compactionRetries/],
       [{ maxOverflowRetries: -1 }, /maxOverflowRetries/],
       [{ auto: 'yes' }, /auto must be a boolean/],

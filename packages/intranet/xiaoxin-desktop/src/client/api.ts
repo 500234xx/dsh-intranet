@@ -57,6 +57,13 @@ export interface XiaoxinDesktopApi {
   saveCustomPreset(preset: Omit<CustomPresetRecord, 'updatedAt'>): Promise<{ ok: boolean; error?: string; snapshot?: ToolboxSnapshot }>
   deleteCustomPreset(id: string): Promise<{ ok: boolean; error?: string; snapshot?: ToolboxSnapshot }>
   installPlugin(specifier: string): Promise<{ ok: boolean; error?: string; result?: unknown }>
+  toggleBundledPlugin(
+    npmName: string,
+    enabled: boolean,
+  ): Promise<{ ok: boolean; error?: string; requiresRestart?: boolean; snapshot?: ToolboxSnapshot }>
+  mountHubMcp(
+    serviceId: string,
+  ): Promise<{ ok: boolean; error?: string; serverName?: string; url?: string; snapshot?: ToolboxSnapshot }>
   pullHubCatalog(): Promise<ToolboxSnapshot>
 }
 
@@ -116,6 +123,8 @@ export function createXiaoxinDesktopApi(fetcher: XiaoxinFetch = (input, init) =>
     saveCustomPreset: preset => post<{ ok: boolean; error?: string; snapshot?: ToolboxSnapshot }>('/api/xiaoxin-desktop/toolbox/preset-save', preset),
     deleteCustomPreset: id => post<{ ok: boolean; error?: string; snapshot?: ToolboxSnapshot }>('/api/xiaoxin-desktop/toolbox/preset-delete', { id }),
     installPlugin: specifier => post<{ ok: boolean; error?: string; result?: unknown }>('/api/xiaoxin-desktop/toolbox/plugin-install', { specifier }),
+    toggleBundledPlugin: (npmName, enabled) => post<{ ok: boolean; error?: string; requiresRestart?: boolean; snapshot?: ToolboxSnapshot }>('/api/xiaoxin-desktop/toolbox/bundled-plugin-toggle', { npmName, enabled }),
+    mountHubMcp: serviceId => post<{ ok: boolean; error?: string; serverName?: string; url?: string; snapshot?: ToolboxSnapshot }>('/api/xiaoxin-desktop/toolbox/hub-mcp-mount', { serviceId }),
     pullHubCatalog: () => get<ToolboxSnapshot>('/api/xiaoxin-desktop/toolbox/hub-catalog'),
   }
 }

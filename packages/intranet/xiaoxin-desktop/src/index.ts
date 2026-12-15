@@ -8,6 +8,7 @@
  * @module @deepseek-ai/dsh-intranet-desktop
  */
 
+import { delimiter, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
@@ -26,7 +27,7 @@ import { registerXiaoxinHttpRoutes } from './http-routes.ts'
 import { registerXiaoxinKbTools } from './kb-tools.ts'
 import { DEFAULT_LOOPBACK_PORT, XiaoxinLoopbackBridge } from './loopback-bridge.ts'
 import { LocalMemoryStore } from './memory-store.ts'
-import { installBundledSkills } from './skills-installer.ts'
+import { installBundledCli, installBundledSkills } from './skills-installer.ts'
 import { registerIntranetSpeechProvider } from './speech-provider.ts'
 import { XiaoxinToolboxService } from './toolbox-service.ts'
 import type { LocalMcpServerSpec, MemoryCategoryKey } from './types.ts'
@@ -56,10 +57,12 @@ export {
   DEFAULT_LOOPBACK_PORT,
   DEFAULT_PROBE_TIMEOUT_MS,
   XiaoxinLoopbackBridge,
+  buildHubOpenApiCandidates,
   buildOutboundAuthHeader,
   classifyOpenGatewayCapability,
   probeCloudHub,
   probeModelNode,
+  resolveHubOpenApiUrl,
   resolveModelTargetUrl,
   rewriteModelRequestBody,
 } from './loopback-bridge.ts'
@@ -68,10 +71,12 @@ export { LocalMemoryStore, MEMORY_CATEGORIES, resolveLocalMemoryDbPath } from '.
 export type { MemoryQueryOptions } from './memory-store.ts'
 export {
   BUNDLED_GENERAL_SKILL_IDS,
+  installBundledCli,
   installBundledSkills,
+  resolveBundledBinRoot,
   resolveBundledSkillsRoot,
 } from './skills-installer.ts'
-export type { BundledSkillInstallResult } from './skills-installer.ts'
+export type { BundledCliInstallResult, BundledSkillInstallResult } from './skills-installer.ts'
 export {
   INTRANET_SPEECH_PROVIDER_ID,
   createIntranetSpeechProvider,
@@ -144,14 +149,6 @@ export function resolvePreferredLoopbackPort(envValue: string | undefined, confi
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const store = new XiaoxinConfigStore({ ctx })
   const memoryStore = new LocalMemoryStore(store.dshHome)
-  const toolbox = new XiaoxinToolboxService({ dshHome: store.dshHome, store, ctx })
-
-  try {
-    installBundledSkills(store.dshHome)
-  } catch (error) {
-    ctx.logger.warn('xiaoxin-desktop: failed to install bundled skills', error)
-  }
-
   const preferredPort = resolvePreferredLoopbackPort(process.env.DSH_OPEN_LOOPBACK_PORT, config.loopbackPort)
   const bridge = new XiaoxinLoopbackBridge({
     preferredPort,
@@ -162,8 +159,49 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       warn: (message) => { ctx.logger.warn(message) },
     },
   })
+  const toolbox = new XiaoxinToolboxService({
+    dshHome: store.dshHome,
+    store,
+    ctx,
+    getBridgeOpenApiUrl: () => bridge.openApiBaseUrl,
+  })
+
+  try {
+    installBundledSkills(store.dshHome)
+  } catch (error) {
+    ctx.logger.warn('xiaoxin-desktop: failed to install bundled skills', error)
+  }
+
+  let cliBinDir = join(store.dshHome, 'bin')
+  let cliScriptPath = join(cliBinDir, 'dsh-open.py')
+  try {
+    const cliResult = installBundledCli(store.dshHome)
+    cliBinDir = cliResult.binDir
+    cliScriptPath = cliResult.scriptPath
+  } catch (error) {
+    ctx.logger.warn('xiaoxin-desktop: failed to install bundled dsh-open CLI', error)
+  }
 
   ctx.effect(() => registerXiaoxinBranding(ctx), 'xiaoxin-desktop: branding injection')
+
+  ctx.effect(() => {
+    const previousPath = process.env.PATH
+    const segments = (previousPath ?? '').split(delimiter).filter(Boolean)
+    const alreadyPresent = segments.some(segment => (
+      process.platform === 'win32'
+        ? segment.toLowerCase() === cliBinDir.toLowerCase()
+        : segment === cliBinDir
+    ))
+    if (!alreadyPresent) {
+      process.env.PATH = previousPath ? `${cliBinDir}${delimiter}${previousPath}` : cliBinDir
+    }
+    return () => {
+      if (!alreadyPresent) {
+        if (previousPath === undefined) delete process.env.PATH
+        else process.env.PATH = previousPath
+      }
+    }
+  }, 'xiaoxin-desktop: dsh-open PATH')
 
   let disposed = false
   const isDisposed = (): boolean => disposed
@@ -253,6 +291,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       installPlugin: (body: Record<string, unknown>) => toolbox.installLocalPlugin(
         typeof body.specifier === 'string' ? body.specifier : '',
       ),
+      toggleBundledPlugin: (body: Record<string, unknown>) => toolbox.toggleBundledPlugin(
+        typeof body.npmName === 'string' ? body.npmName : '',
+        body.enabled === true,
+      ),
+      mountHubMcp: (body: Record<string, unknown>) => toolbox.mountHubMcpService(
+        typeof body.serviceId === 'string' ? body.serviceId : '',
+      ),
       pullHubCatalog: () => toolbox.pullHubCatalog(),
     },
   }
@@ -270,10 +315,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         variables: {
           DSH_OPEN_API_URL: { description: 'Local Xiaoxin Desktop loopback Open-Gateway base URL.' },
           DSH_SPEECH_TRANSCRIBE_URL: { description: 'Local Xiaoxin Desktop loopback speech transcription URL.' },
+          DSH_OPEN_CLI: { description: 'Path to the zero-dependency dsh-open.py CLI script.' },
+          DSH_OPEN_BIN_DIR: { description: 'Directory containing dsh-open and dsh-open.cmd wrappers.' },
         },
         resolve: () => ({
           DSH_OPEN_API_URL: bridge.openApiBaseUrl,
           DSH_SPEECH_TRANSCRIBE_URL: `${bridge.openApiBaseUrl}/speech/v1/audio/transcriptions`,
+          DSH_OPEN_CLI: cliScriptPath,
+          DSH_OPEN_BIN_DIR: cliBinDir,
         }),
       })
     }, 'xiaoxin-desktop: shellEnv')
@@ -292,7 +341,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     scope.effect(() => {
       let active = true
       void bridgeReady.then(async () => {
-        if (!active || isDisposed()) return
+        if (!active || isDisposed() || bridge.port <= 0) return
         await store.syncToHarnessSettings(bridge.origin)
       }).catch((error: unknown) => {
         scope.logger.warn('xiaoxin-desktop: initial settings sync failed', error)
@@ -311,8 +360,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
   ctx.inject(['mcpManager'], (scope) => {
     scope.effect(() => {
-      toolbox.syncMcpManager()
-      return () => { toolbox.disposeMcpRegistrations() }
+      let active = true
+      void bridgeReady.then(() => {
+        if (!active || isDisposed() || bridge.port <= 0) return
+        toolbox.syncMcpManager()
+      }).catch((error: unknown) => {
+        scope.logger.warn('xiaoxin-desktop: mcp sync failed', error)
+      })
+      return () => {
+        active = false
+        toolbox.disposeMcpRegistrations()
+      }
     }, 'xiaoxin-desktop: mcp sync')
   })
 

@@ -33,3 +33,24 @@ The desktop installer SHALL ship out-of-the-box with the curated general capabil
 #### Scenario: First-run verification of pre-bundled presets, skills, and plugins offline
 - **WHEN** a user finishes onboarding on a completely disconnected workstation
 - **THEN** the 4+1 general presets (`通用助手`, `公文与材料助手`, `PPT 助手`, `表格与数据助手`, `扩展开发助手`), 9 offline skills, and pre-bundled sanitized plugins (`dsh-md-plus`, `dsh-genui`, `dsh-ask-selection`, `dsh-message-rewind`, `share-image`, `meow-memory`, `gongwen-skill`, `dsh-doc-merge`, `dsh-kill-ai-slop`, `dsh-ppt`, `dsh-mindmap`, `dsh-xmind-excel`, plus `dsh-univer-office` when packaged) are immediately available with zero npm or CDN downloads
+
+### Requirement: Build-Time Curated Plugin Closure Assembly
+The desktop packaging pipeline SHALL fetch, sanitize, egress-audit (including `.py` and script files), and embed all curated offline community plugins listed in `apps/desktop/scripts/curated-intranet-plugins.json` into `resources/intranet-plugins/` inside the single Windows installer.
+
+#### Scenario: Building Windows installer with curated Web-parity plugins
+- **WHEN** CI runs `prepare-intranet-plugins.mjs --fetch --require-all` on `windows-latest` before packaging the installer
+- **THEN** all 13 curated community plugins and their Windows x64 production dependencies are fetched, sanitized for zero public egress/telemetry/update checks, verified by `scanPluginDirectoryForEgress`, and embedded under `resources/intranet-plugins/` with zero `missing` entries in `intranet-plugins-manifest.json`
+
+### Requirement: First-Boot Idempotent Plugin Seeding
+The desktop startup lifecycle SHALL idempotently sync bundled plugin files from `resources/intranet-plugins/` into `$DSH_HOME/profiles/node_modules/` (keyed by manifest sync stamp) and activate default-enabled curated plugins plus official `session-titles` and `session-search` once per plugin ID, while respecting subsequent user disable or uninstall choices.
+
+#### Scenario: First launch seeds default plugins without overriding later user toggles
+- **WHEN** a user launches Xiaoxin Desktop for the first time (or upgrades from a previous build), and later disables one seeded plugin in Toolbox or native Plugin Manager
+- **THEN** first launch copies bundled plugin files, activates default-enabled plugins, records their IDs in `.xiaoxin-seeded-plugins.json`, and subsequent launches NEVER re-enable a plugin the user disabled
+
+### Requirement: Bundled Zero-Dependency dsh-open CLI Distribution
+The desktop host package `packages/intranet/xiaoxin-desktop` SHALL ship a pure Python standard-library `dsh-open.py` CLI and cross-platform wrappers (`dsh-open`, `dsh-open.cmd`), install them idempotently under `$DSH_HOME/bin/`, prepend `$DSH_HOME/bin` to child shell `PATH`, and expose `DSH_OPEN_CLI` and `DSH_OPEN_BIN_DIR` in `shellEnv`.
+
+#### Scenario: Agent shell invokes dsh-open CLI against loopback bridge
+- **WHEN** an agent or bundled skill runs `dsh-open catalog --json` in a desktop shell session
+- **THEN** `$DSH_HOME/bin` resolves the bundled `dsh-open` command and targets `DSH_OPEN_API_URL` (`http://127.0.0.1:18935/api/open/v1`) using only Python standard-library networking

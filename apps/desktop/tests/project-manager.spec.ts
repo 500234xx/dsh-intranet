@@ -364,4 +364,55 @@ describe('desktop link-backend projections', () => {
       '@dsh-audit/desktop-plugin',
     ])
   })
+
+  it('seeds prebundled curated plugins into profiles/node_modules once and respects subsequent user disables', async () => {
+    const { root, manager } = setup()
+    const prebundled = join(root, 'resources', 'intranet-plugins')
+    mkdirSync(join(prebundled, 'node_modules', 'dsh-md-plus'), { recursive: true })
+    mkdirSync(join(prebundled, 'node_modules', 'dsh-xmind-excel'), { recursive: true })
+    writeFileSync(join(prebundled, 'node_modules', 'dsh-md-plus', 'package.json'), JSON.stringify({
+      name: 'dsh-md-plus', version: '0.6.2', dsh: { bundle: { patch: './cordis.patch.yml' } },
+    }))
+    writeFileSync(join(prebundled, 'node_modules', 'dsh-xmind-excel', 'package.json'), JSON.stringify({
+      name: 'dsh-xmind-excel', version: '1.0.6', dsh: { bundle: { patch: './cordis.patch.yml' } },
+    }))
+    writeFileSync(join(prebundled, 'intranet-plugins-manifest.json'), JSON.stringify({
+      schemaVersion: 2,
+      bundledNodeModules: 'node_modules',
+      officialBundles: [
+        { id: 'session-search', npmName: '@deepseek-ai/dsh-experimental-session-search', defaultEnabled: true, staged: true },
+      ],
+      curatedPlugins: [
+        { id: 'dsh-md-plus', npmName: 'dsh-md-plus', version: '0.6.2', defaultEnabled: true, staged: true },
+        { id: 'dsh-xmind-excel', npmName: 'dsh-xmind-excel', version: '1.0.6', defaultEnabled: false, staged: true },
+      ],
+    }))
+
+    const seededManager = new DesktopProjectManager(manager.paths, { ...manager.runtime, prebundledPlugins: prebundled })
+    await seededManager.applyRelease()
+
+    const sharedModules = join(dirname(manager.paths.profile), 'node_modules')
+    expect(existsSync(join(sharedModules, 'dsh-md-plus', 'package.json'))).toBe(true)
+    expect(existsSync(join(sharedModules, 'dsh-xmind-excel', 'package.json'))).toBe(true)
+
+    const manifestPath = join(manager.paths.profile, 'package.json')
+    const first = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+      dependencies: Record<string, string>
+      dsh: { profile: { bundles: string[] } }
+    }
+    expect(first.dependencies).toEqual({})
+    expect(first.dsh.profile.bundles).toContain('@deepseek-ai/dsh-experimental-session-search')
+    expect(first.dsh.profile.bundles).toContain('dsh-md-plus')
+    expect(first.dsh.profile.bundles).not.toContain('dsh-xmind-excel')
+
+    // User manually disables dsh-md-plus; subsequent launch must NOT re-enable it.
+    first.dsh.profile.bundles = first.dsh.profile.bundles.filter(name => name !== 'dsh-md-plus')
+    writeFileSync(manifestPath, JSON.stringify(first, undefined, 2))
+
+    await seededManager.applyRelease()
+
+    const second = JSON.parse(readFileSync(manifestPath, 'utf8')) as { dsh: { profile: { bundles: string[] } } }
+    expect(second.dsh.profile.bundles).not.toContain('dsh-md-plus')
+    expect(second.dsh.profile.bundles).toContain('@deepseek-ai/dsh-experimental-session-search')
+  })
 })

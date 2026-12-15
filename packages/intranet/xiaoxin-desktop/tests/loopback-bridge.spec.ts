@@ -329,4 +329,57 @@ describe('XiaoxinLoopbackBridge integration', () => {
     expect(sseRes.headers.get('content-type')).toContain('text/event-stream')
     expect(await sseRes.text()).toContain('data: {"delta":"hello"}')
   })
+
+  it('negotiates /services/platform/api/open/v1 prefix automatically and forwards MCP/catalog/directory paths', async () => {
+    const webHubServer = await startMockServer((req, res) => {
+      if (req.url === '/services/platform/api/open/v1/llm/v1/models') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ data: [{ id: 'dsh-fast' }, { id: 'dsh-thinking' }] }))
+        return
+      }
+      if (req.url === '/services/platform/api/open/v1/doc/mcp') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ mcp: 'ok', auth: req.headers.authorization }))
+        return
+      }
+      res.writeHead(404)
+      res.end('not found')
+    })
+    cleanups.push(() => webHubServer.close())
+
+    const probed = await probeCloudHub(webHubServer.url, 'ak-web-prefix')
+    expect(probed.ok).toBe(true)
+    expect(probed.openApiPrefix).toBe('/services/platform')
+    expect(probed.models).toEqual(['dsh-fast', 'dsh-thinking'])
+
+    expect(classifyOpenGatewayCapability('/api/open/v1/doc/mcp')).toBe('mcp')
+    expect(classifyOpenGatewayCapability('/api/open/v1/catalog')).toBe('catalog')
+    expect(classifyOpenGatewayCapability('/api/open/v1/decision/classify')).toBe('decision')
+    expect(classifyOpenGatewayCapability('/api/open/v1/directory/presets')).toBe('directory')
+    expect(classifyOpenGatewayCapability('/api/open/v1/idp/directory')).toBe('idp')
+    expect(classifyOpenGatewayCapability('/api/open/v1/library/items')).toBe('library')
+
+    const bridge = new XiaoxinLoopbackBridge({
+      preferredPort: 0,
+      getConfig: () => ({
+        schemaVersion: 1,
+        models: [],
+        cloudHub: {
+          enabled: true,
+          baseUrl: webHubServer.url,
+          ...(probed.openApiPrefix === undefined ? {} : { openApiPrefix: probed.openApiPrefix }),
+          apiKeyRef: 'HUB_KEY',
+          syncedModels: ['dsh-fast'],
+        },
+        services: {},
+      }),
+      resolveSecret: async () => 'ak-web-prefix',
+    })
+    await bridge.start()
+    cleanups.push(() => bridge.stop())
+
+    const mcpRes = await fetch(`${bridge.openApiBaseUrl}/doc/mcp`, { method: 'POST', body: '{}' })
+    expect(mcpRes.status).toBe(200)
+    expect(await mcpRes.json()).toEqual({ mcp: 'ok', auth: 'Bearer ak-web-prefix' })
+  })
 })

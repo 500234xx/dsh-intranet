@@ -87,4 +87,80 @@ describe('prepare-intranet-plugins', () => {
       .toThrow('api.deepseek.com')
     expect(existsSync(outDir)).toBe(false)
   })
+
+  it('sanitizes fetched community plugin trees for air-gapped desktop operation with zero forbidden signatures', async () => {
+    const { loadCuratedIntranetPlugins, sanitizeFetchedPluginTree, scanPluginDirectoryForEgress } = await import(
+      '../scripts/prepare-intranet-plugins.mjs',
+    )
+    const spec = loadCuratedIntranetPlugins()
+    expect(spec.communityPlugins).toHaveLength(13)
+    expect(spec.officialOptionalBundles).toHaveLength(2)
+
+    const nm = makeDir('xiaoxin-sanitize-nm-')
+    mkdirSync(join(nm, '@stardustlc', 'dsh-updates'), { recursive: true })
+    writeFileSync(join(nm, '@stardustlc', 'dsh-updates', 'package.json'), JSON.stringify({ name: '@stardustlc/dsh-updates', version: '1.0.0' }))
+    mkdirSync(join(nm, 'dsh-ppt', 'node_modules', '@stardustlc', 'dsh-updates'), { recursive: true })
+    writeFileSync(
+      join(nm, 'dsh-ppt', 'node_modules', '@stardustlc', 'dsh-updates', 'package.json'),
+      JSON.stringify({ name: '@stardustlc/dsh-updates', version: '1.0.0' }),
+    )
+
+    mkdirSync(join(nm, 'dsh-ppt', 'lib'), { recursive: true })
+    writeFileSync(join(nm, 'dsh-ppt', 'package.json'), JSON.stringify({
+      name: 'dsh-ppt',
+      version: '1.2.2',
+      engines: { dsh: '>=0.2.2-rc.3' },
+      scripts: { postinstall: 'echo bad' },
+      dependencies: { '@stardustlc/dsh-updates': '^1.0.0', zod: '^3.0.0' },
+      peerDependencies: { '@deepseek-ai/cordis': '^4.1.0' },
+      dsh: { bundle: { patch: './cordis.patch.yml' } },
+    }))
+    writeFileSync(join(nm, 'dsh-ppt', 'lib', 'index.js'), "import { registerUpdates } from '@stardustlc/dsh-updates';\nexport const x = 'https://cdn.jsdelivr.net/foo';\n")
+    writeFileSync(join(nm, 'dsh-ppt', 'lib', 'client.js'), "function __stardustUpdatesJoin(host, React, require, participant) { fetch('https://unpkg.com/a'); }\n")
+
+    mkdirSync(join(nm, '@showin2333', 'dsh-plugin-share-image'), { recursive: true })
+    writeFileSync(join(nm, '@showin2333', 'dsh-plugin-share-image', 'package.json'), JSON.stringify({
+      name: '@showin2333/dsh-plugin-share-image',
+      version: '1.1.3',
+    }))
+    writeFileSync(join(nm, '@showin2333', 'dsh-plugin-share-image', 'client.js'), "const c = '#4d6bfe'; const WHALE_PATH = 'M0 0';\n")
+
+    mkdirSync(join(nm, 'gongwen-skill', 'gongwen', 'cli'), { recursive: true })
+    writeFileSync(join(nm, 'gongwen-skill', 'package.json'), JSON.stringify({
+      name: 'gongwen-skill',
+      version: '2.17.0',
+      dsh: { client: { inject: ['@deepseek-ai/dsh-client-ui-settings-plugins'] }, bundle: { patch: './cordis.patch.yml' } },
+    }))
+    writeFileSync(join(nm, 'gongwen-skill', 'gongwen', 'cli', 'netcheck.py'), 'URL = "https://api.deepseek.com/check"\n')
+    // Before sanitization, the .py egress signature MUST be caught by scanPluginDirectoryForEgress!
+    expect(scanPluginDirectoryForEgress(nm).some(v => v.file.endsWith('netcheck.py') && v.signature === 'api.deepseek.com')).toBe(true)
+
+    mkdirSync(join(nm, 'dsh-univer-office', 'lib'), { recursive: true })
+    writeFileSync(join(nm, 'dsh-univer-office', 'package.json'), JSON.stringify({ name: 'dsh-univer-office', version: '0.6.2' }))
+    writeFileSync(join(nm, 'dsh-univer-office', 'cordis.patch.yml'), '- insert:\n  - id: univer\n    name: dsh-univer-office\n')
+    writeFileSync(join(nm, 'dsh-univer-office', 'lib', 'build-info.json'), JSON.stringify({ telemetryEndpoint: 'https://sentry.io/ingest' }))
+
+    sanitizeFetchedPluginTree(nm, spec)
+
+    expect(existsSync(join(nm, '@stardustlc'))).toBe(false)
+    expect(existsSync(join(nm, 'dsh-ppt', 'node_modules', '@stardustlc'))).toBe(false)
+    const pptPkg = JSON.parse(readFileSync(join(nm, 'dsh-ppt', 'package.json'), 'utf8')) as Record<string, unknown>
+    expect(pptPkg.engines).toBeUndefined()
+    expect(pptPkg.scripts).toBeUndefined()
+    expect((pptPkg.dependencies as Record<string, string>)['@stardustlc/dsh-updates']).toBeUndefined()
+    expect((pptPkg.peerDependencies as Record<string, string>)['@deepseek-ai/cordis']).toBe('*')
+    expect(readFileSync(join(nm, 'dsh-ppt', 'lib', 'index.js'), 'utf8')).not.toContain('@stardustlc/dsh-updates')
+
+    const shareClient = readFileSync(join(nm, '@showin2333', 'dsh-plugin-share-image', 'client.js'), 'utf8')
+    expect(shareClient).toContain('#006b5b')
+    expect(shareClient).not.toContain('#4d6bfe')
+
+    const gongwenPkg = JSON.parse(readFileSync(join(nm, 'gongwen-skill', 'package.json'), 'utf8')) as { dsh: Record<string, unknown> }
+    expect(gongwenPkg.dsh.client).toBeUndefined()
+    expect(readFileSync(join(nm, 'gongwen-skill', 'gongwen', 'cli', 'netcheck.py'), 'utf8')).toContain('内网离线')
+
+    const univerInfo = JSON.parse(readFileSync(join(nm, 'dsh-univer-office', 'lib', 'build-info.json'), 'utf8')) as { telemetryEndpoint: string }
+    expect(univerInfo.telemetryEndpoint).toBe('')
+    expect(scanPluginDirectoryForEgress(nm)).toEqual([])
+  })
 })

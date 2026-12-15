@@ -35,8 +35,8 @@ export const CLOUD_HUB_KEY_REF = 'XIAOXIN_CLOUD_HUB_API_KEY'
 /** Provider id created in `llm-pi-ai` when connected to a `dsh-web-intranet` Web hub. */
 export const CLOUD_HUB_PROVIDER_ID = 'xiaoxin-cloud'
 
-const DEFAULT_CONTEXT_WINDOW = 200_000
-const DEFAULT_MAX_TOKENS = 100_000
+const DEFAULT_CONTEXT_WINDOW = 128_000
+const DEFAULT_MAX_TOKENS = 16_384
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,47}$/u
 
 interface PersistedConfigDocument extends XiaoxinDesktopConfig {
@@ -196,6 +196,9 @@ function parsePersistedDocument(raw: unknown): PersistedConfigDocument {
   }
 
   const rawHub = isRecord(raw.cloudHub) ? raw.cloudHub : {}
+  const openApiPrefix = typeof rawHub.openApiPrefix === 'string'
+    ? rawHub.openApiPrefix.trim().replace(/\/+$/u, '')
+    : undefined
   const cloudHub: CloudHubConfig = {
     enabled: rawHub.enabled === true,
     baseUrl: typeof rawHub.baseUrl === 'string' ? rawHub.baseUrl.trim() : '',
@@ -205,6 +208,7 @@ function parsePersistedDocument(raw: unknown): PersistedConfigDocument {
     syncedModels: Array.isArray(rawHub.syncedModels)
       ? rawHub.syncedModels.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '')
       : [],
+    ...(openApiPrefix === undefined ? {} : { openApiPrefix }),
     ...(typeof rawHub.lastSyncedAt === 'number' && Number.isFinite(rawHub.lastSyncedAt)
       ? { lastSyncedAt: rawHub.lastSyncedAt }
       : {}),
@@ -248,8 +252,11 @@ function parsePersistedDocument(raw: unknown): PersistedConfigDocument {
  * into the DSH `llm-pi-ai` and `agent-default-model` settings namespaces.
  */
 export class XiaoxinConfigStore {
+  /** Resolved `$DSH_HOME` directory owned by this store. */
   readonly dshHome: string
+  /** Absolute path to `$DSH_HOME/xiaoxin-desktop.json`. */
   readonly configPath: string
+  /** Absolute path to the fallback local secrets file `$DSH_HOME/.xiaoxin-secrets.json`. */
   readonly secretsPath: string
   private readonly ctx: Context | undefined
   private readonly hostServices: XiaoxinConfigStoreHostServices | undefined
@@ -326,7 +333,10 @@ export class XiaoxinConfigStore {
     })
   }
 
-  /** Return the current in-memory configuration document (without plaintext secrets). */
+  /**
+   * Return the current in-memory configuration document (without plaintext secrets).
+   * @returns current configuration document.
+   */
   getConfig(): XiaoxinDesktopConfig {
     return {
       schemaVersion: 1,
@@ -607,6 +617,7 @@ export class XiaoxinConfigStore {
    * Update optional unidirectional `dsh-web-intranet` hub settings and optionally synced model tiers.
    * @param update - hub parameters.
    * @param bridgeOrigin - live loopback bridge origin.
+   * @returns persisted cloud hub configuration.
    */
   async updateCloudHub(
     update: {
@@ -615,6 +626,7 @@ export class XiaoxinConfigStore {
       readonly apiKey?: string
       readonly clearApiKey?: boolean
       readonly syncedModels?: readonly string[]
+      readonly openApiPrefix?: string
       readonly lastSyncedAt?: number
       readonly setAsDefault?: boolean
     },
@@ -638,12 +650,17 @@ export class XiaoxinConfigStore {
       await this.storeSecret(CLOUD_HUB_KEY_REF, update.apiKey.trim())
     }
     const syncedModels = update.syncedModels ?? this.doc.cloudHub.syncedModels
+    const baseUrlChanged = baseUrl !== this.doc.cloudHub.baseUrl
+    const openApiPrefix = update.openApiPrefix !== undefined
+      ? update.openApiPrefix.trim().replace(/\/+$/u, '')
+      : (baseUrlChanged ? undefined : this.doc.cloudHub.openApiPrefix)
     const lastSyncedAt = update.lastSyncedAt ?? this.doc.cloudHub.lastSyncedAt
     const cloudHub: CloudHubConfig = {
       enabled: update.enabled,
       baseUrl,
       apiKeyRef: CLOUD_HUB_KEY_REF,
       syncedModels,
+      ...(openApiPrefix === undefined ? {} : { openApiPrefix }),
       ...(lastSyncedAt === undefined ? {} : { lastSyncedAt }),
     }
     const defaultFromHub = update.setAsDefault === true && update.enabled && syncedModels[0] !== undefined
@@ -658,8 +675,27 @@ export class XiaoxinConfigStore {
   }
 
   /**
+   * Persist a newly negotiated Web hub Open-Gateway prefix (`'/services/platform'` or `''`)
+   * without touching credentials or re-syncing unrelated provider settings.
+   * @param openApiPrefix - negotiated Open-Gateway URL prefix.
+   */
+  async setCloudHubOpenApiPrefix(openApiPrefix: string): Promise<void> {
+    const normalized = openApiPrefix.trim().replace(/\/+$/u, '')
+    if (this.doc.cloudHub.openApiPrefix === normalized) return
+    this.doc = {
+      ...this.doc,
+      cloudHub: {
+        ...this.doc.cloudHub,
+        openApiPrefix: normalized,
+      },
+    }
+    await this.persist()
+  }
+
+  /**
    * Update standalone local intranet service overrides (`ocr`, `speech`, `doc`, `kb`).
    * @param input - map of service updates with optional plaintext secrets.
+   * @returns persisted standalone service endpoints map.
    */
   async updateServices(
     input: Partial<Record<keyof StandaloneServicesConfig, {

@@ -1,19 +1,22 @@
 /** Desktop profile initialization and native recovery. */
 
 import {
+  cpSync,
   existsSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   realpathSync,
   closeSync,
   readFileSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   DESKTOP_HOST_PACKAGE,
   desktopCorePackageOverrides,
@@ -32,6 +35,10 @@ const WEB_APP_BUNDLE = '@deepseek-ai/dsh-web-app'
 const XIAOXIN_DESKTOP_BUNDLE = '@deepseek-ai/dsh-intranet-desktop'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
+
+/** Profile-local ledger recording which prebundled intranet plugins have already been seeded once. */
+export const SEEDED_PLUGINS_STATE_FILE = '.xiaoxin-seeded-plugins.json'
+
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
 }
@@ -62,11 +69,11 @@ function migrateProfileSettings(projectDir: string): void {
 export class DesktopProjectManager {
   /**
    * @param paths - Electron-owned package state and reserved desktop profile paths.
-   * @param runtime - location of the bundled application runtime.
+   * @param runtime - location of the bundled application runtime and optional prebundled intranet plugins.
    */
   constructor(
     readonly paths: DesktopPaths,
-    readonly runtime: { readonly dsh: string },
+    readonly runtime: { readonly dsh: string; readonly prebundledPlugins?: string },
   ) {}
 
   /**
@@ -87,6 +94,7 @@ export class DesktopProjectManager {
       readDesktopRuntime(this.runtime.dsh)
       migrateProfileSettings(this.paths.profile)
       createPluginProfile(this.paths.profile)
+      seedPrebundledIntranetPlugins(this.paths.profile, this.runtime.prebundledPlugins)
       removeLinkProjections(this.paths.profile)
     })
   }
@@ -218,6 +226,195 @@ export function ensureXiaoxinDesktopBundles(projectDir: string): void {
     },
   }
   writeJson(manifestPath, updated)
+}
+
+interface PrebundledPluginRecord {
+  readonly id?: unknown
+  readonly npmName?: unknown
+  readonly defaultEnabled?: unknown
+  readonly staged?: unknown
+}
+
+interface PrebundledPluginsManifest {
+  readonly generatedAt?: unknown
+  readonly bundledNodeModules?: unknown
+  readonly curatedPlugins?: unknown
+  readonly officialBundles?: unknown
+}
+
+const SYNC_STAMP_FILE = '.xiaoxin-sync-stamp.json'
+
+function readSyncStamp(targetModulesDir: string): string | undefined {
+  const stampPath = join(targetModulesDir, SYNC_STAMP_FILE)
+  if (!existsSync(stampPath)) return undefined
+  try {
+    const parsed = JSON.parse(readFileSync(stampPath, 'utf8')) as { generatedAt?: unknown }
+    return typeof parsed.generatedAt === 'string' && parsed.generatedAt !== '' ? parsed.generatedAt : undefined
+  } catch (readError) {
+    // Corrupted sync stamp triggers a full closure refresh from the immutable prebundled source.
+    void readError
+    return undefined
+  }
+}
+
+function syncNodeModulesClosure(
+  sourceModulesDir: string,
+  targetModulesDir: string,
+  manifestStamp: string | undefined,
+): void {
+  if (!existsSync(sourceModulesDir)) return
+  mkdirSync(targetModulesDir, { recursive: true, mode: 0o700 })
+  const existingStamp = readSyncStamp(targetModulesDir)
+  const expectedStamp = manifestStamp ?? ''
+  if (expectedStamp !== '' && existingStamp === expectedStamp) {
+    return
+  }
+  const syncPackage = (sourcePkgDir: string, targetPkgDir: string): void => {
+    rmSync(targetPkgDir, { recursive: true, force: true })
+    mkdirSync(dirname(targetPkgDir), { recursive: true, mode: 0o700 })
+    cpSync(sourcePkgDir, targetPkgDir, { recursive: true, dereference: true })
+  }
+  for (const entry of readdirSync(sourceModulesDir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.') || !entry.isDirectory()) continue
+    const sourceEntry = join(sourceModulesDir, entry.name)
+    const targetEntry = join(targetModulesDir, entry.name)
+    if (entry.name.startsWith('@')) {
+      for (const scoped of readdirSync(sourceEntry, { withFileTypes: true })) {
+        if (scoped.name.startsWith('.') || !scoped.isDirectory()) continue
+        syncPackage(join(sourceEntry, scoped.name), join(targetEntry, scoped.name))
+      }
+    } else {
+      syncPackage(sourceEntry, targetEntry)
+    }
+  }
+  if (expectedStamp !== '') {
+    writeJson(join(targetModulesDir, SYNC_STAMP_FILE), {
+      schemaVersion: 1,
+      generatedAt: expectedStamp,
+    })
+  }
+}
+
+function readSeededPluginIds(statePath: string): Set<string> {
+  if (!existsSync(statePath)) return new Set()
+  try {
+    const parsed = JSON.parse(readFileSync(statePath, 'utf8')) as { seededIds?: unknown }
+    if (!Array.isArray(parsed.seededIds)) return new Set()
+    return new Set(parsed.seededIds.filter((item): item is string => typeof item === 'string' && item !== ''))
+  } catch (parseError) {
+    // Malformed state ledger is treated as empty so missing defaults can still seed once.
+    void parseError
+    return new Set()
+  }
+}
+
+/**
+ * Sync prebundled curated intranet plugins from `resources/intranet-plugins/` into
+ * `$DSH_HOME/profiles/node_modules/` (sibling of the profile directory so offline `pnpm`
+ * installs inside `profiles/desktop` never prune or query registries for bundled plugins),
+ * and idempotently enable default-enabled curated and official optional bundles once per ID.
+ * Subsequent launches respect any disable or uninstall choices made by the user.
+ * @param projectDir - Desktop profile directory (`$DSH_HOME/profiles/desktop`).
+ * @param prebundledDir - Packaged `resources/intranet-plugins` directory, if present.
+ */
+export function seedPrebundledIntranetPlugins(
+  projectDir: string,
+  prebundledDir: string | undefined,
+): void {
+  if (prebundledDir === undefined || prebundledDir === '') return
+  const manifestPath = join(prebundledDir, 'intranet-plugins-manifest.json')
+  const profileManifestPath = join(projectDir, 'package.json')
+  if (!existsSync(manifestPath) || !existsSync(profileManifestPath)) return
+
+  let prebundledManifest: PrebundledPluginsManifest
+  try {
+    prebundledManifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as PrebundledPluginsManifest
+  } catch (parseError) {
+    // Unreadable prebundled manifest is skipped rather than blocking Desktop startup.
+    void parseError
+    return
+  }
+
+  const sharedModulesDir = join(dirname(projectDir), 'node_modules')
+  if (typeof prebundledManifest.bundledNodeModules === 'string' && prebundledManifest.bundledNodeModules !== '') {
+    const sourceModulesDir = join(prebundledDir, prebundledManifest.bundledNodeModules)
+    const manifestStamp = typeof prebundledManifest.generatedAt === 'string' ? prebundledManifest.generatedAt : undefined
+    syncNodeModulesClosure(sourceModulesDir, sharedModulesDir, manifestStamp)
+  }
+
+  let profileRaw: unknown
+  try {
+    profileRaw = JSON.parse(readFileSync(profileManifestPath, 'utf8'))
+  } catch (parseError) {
+    // Leave malformed profile JSON untouched for upstream diagnostics.
+    void parseError
+    return
+  }
+  if (typeof profileRaw !== 'object' || profileRaw === null || Array.isArray(profileRaw)) return
+  const manifest = profileRaw as Record<string, unknown>
+  const dsh = manifest.dsh
+  if (typeof dsh !== 'object' || dsh === null || Array.isArray(dsh)) return
+  const profile = (dsh as Record<string, unknown>).profile
+  if (typeof profile !== 'object' || profile === null || Array.isArray(profile)) return
+  const rawBundles = (profile as Record<string, unknown>).bundles
+  if (!Array.isArray(rawBundles) || !rawBundles.every((item): item is string => typeof item === 'string')) return
+
+  const statePath = join(projectDir, SEEDED_PLUGINS_STATE_FILE)
+  const seededIds = readSeededPluginIds(statePath)
+  const candidates: string[] = []
+
+  if (Array.isArray(prebundledManifest.officialBundles)) {
+    for (const item of prebundledManifest.officialBundles as readonly PrebundledPluginRecord[]) {
+      if (item.defaultEnabled === true && typeof item.npmName === 'string' && item.npmName !== '') {
+        candidates.push(item.npmName)
+      }
+    }
+  }
+  if (Array.isArray(prebundledManifest.curatedPlugins)) {
+    for (const item of prebundledManifest.curatedPlugins as readonly PrebundledPluginRecord[]) {
+      if (
+        item.defaultEnabled === true
+        && item.staged === true
+        && typeof item.npmName === 'string'
+        && item.npmName !== ''
+        && existsSync(join(sharedModulesDir, item.npmName, 'package.json'))
+      ) {
+        candidates.push(item.npmName)
+      }
+    }
+  }
+
+  const nextBundles = [...rawBundles]
+  let bundlesChanged = false
+  let seededChanged = false
+  for (const npmName of candidates) {
+    if (seededIds.has(npmName)) continue
+    seededIds.add(npmName)
+    seededChanged = true
+    if (!nextBundles.includes(npmName)) {
+      nextBundles.push(npmName)
+      bundlesChanged = true
+    }
+  }
+
+  if (bundlesChanged) {
+    writeJson(profileManifestPath, {
+      ...manifest,
+      dsh: {
+        ...(dsh as Record<string, unknown>),
+        profile: {
+          ...(profile as Record<string, unknown>),
+          bundles: nextBundles,
+        },
+      },
+    })
+  }
+  if (seededChanged) {
+    writeJson(statePath, {
+      schemaVersion: 1,
+      seededIds: [...seededIds].sort((left, right) => left.localeCompare(right)),
+    })
+  }
 }
 
 /** Create or upgrade the external plugin profile without running a package manager. */

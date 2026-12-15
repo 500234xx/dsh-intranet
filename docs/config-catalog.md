@@ -781,7 +781,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-compaction-basic`
 
 - `inject`: `llm` · `tokenMeter` · `sessions`
-- `source`: [`packages/compaction/compaction-basic/src/types.ts:46`](../packages/compaction/compaction-basic/src/types.ts)
+- `source`: [`packages/compaction/compaction-basic/src/types.ts:57`](../packages/compaction/compaction-basic/src/types.ts)
 
 ```ts config-catalog
 /** Basic compaction configuration with an optional exact-target policy table. */
@@ -794,9 +794,17 @@ export interface BasicCompactionConfig extends CompactionPolicyConfig {
 
 /** Policy fields shared by the default policy and exact model overrides. */
 export interface CompactionPolicyConfig {
-  /** Window fraction for pressure; capped at context window minus reserved output and `headroomTokens`. Defaults to `0.8`. */
+  /** Window fraction for pressure; capped at context window minus reserved output and resolved headroom. Defaults to `0.8`. */
   thresholdRatio?: number
-  /** Additional pressure headroom beyond the routed output reservation. Non-negative integer; defaults to `65536`. */
+  /**
+   * Additional pressure headroom as a fraction of the model context window (capped at `65536` tokens);
+   * mutually exclusive with `headroomTokens`. Defaults to `0.08`.
+   */
+  headroomRatio?: number
+  /**
+   * Absolute additional pressure headroom beyond the routed output reservation;
+   * mutually exclusive with `headroomRatio`. Non-negative integer.
+   */
   headroomTokens?: number
   /** Recent context retained as a fraction of context window minus reserved output tokens. Defaults to `0.16`. */
   retainRatio?: number
@@ -806,7 +814,10 @@ export interface CompactionPolicyConfig {
   summarizationProvider?: string
   /** Summary model; set together with `summarizationProvider`, or inherit the conversation target. */
   summarizationModel?: string
-  /** Provider generation cap for summarization. Defaults to the resolved `headroomTokens`; an explicit cap must be positive. */
+  /**
+   * Provider generation cap for summarization. Defaults to explicit `headroomTokens` when set,
+   * otherwise `16384`; an explicit cap must be positive.
+   */
   maxTokens?: number
   /** Extra attempts after the first compaction when pressure remains above threshold. Defaults to `1`. */
   compactionRetries?: number
@@ -1969,6 +1980,22 @@ export interface TlsConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-webserver -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-intranet-desktop -->
+<a id="deepseek-aidsh-intranet-desktop"></a>
+
+## `@deepseek-ai/dsh-intranet-desktop`
+
+- `source`: [`packages/intranet/xiaoxin-desktop/src/index.ts:113`](../packages/intranet/xiaoxin-desktop/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration schema. */
+export interface Config {
+  /** Preferred loopback bind port (`DSH_OPEN_LOOPBACK_PORT` overrides when set). */
+  readonly loopbackPort: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-intranet-desktop -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-jobs-local -->
 <a id="deepseek-aidsh-jobs-local"></a>

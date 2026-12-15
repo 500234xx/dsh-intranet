@@ -13,17 +13,18 @@ import styles from './XiaoxinSections.module.css'
 export interface ToolboxSectionInjected {
   readonly api: XiaoxinDesktopApi
   readonly t: (key: XiaoxinDesktopLocaleKey) => string
+  readonly onOpenPluginManager?: () => void
 }
 
 /** Combined owner and injected props for {@link ToolboxSection}. */
 export type ToolboxSectionProps = Partial<SettingsSectionOwnerProps> & Partial<InjectFace<ToolboxSectionInjected>>
 
-type ToolboxTab = 'skills' | 'mcp' | 'presets' | 'plugins' | 'cloud'
+type ToolboxTab = 'bundled' | 'skills' | 'mcp' | 'presets' | 'plugins' | 'cloud'
 
 interface McpRowDraft {
   readonly rowKey: string
   readonly name: string
-  readonly transport: 'stdio' | 'streamable-http'
+  readonly transport: 'stdio' | 'streamable-http' | 'sse'
   readonly target: string
   readonly argsText: string
   readonly disabled: boolean
@@ -36,9 +37,11 @@ let nextMcpRowSeq = 0
 
 function specsToRows(map: Readonly<Record<string, LocalMcpServerSpec>>): McpRowDraft[] {
   return Object.entries(map).map(([name, spec]) => {
-    const transport: 'stdio' | 'streamable-http' = spec.transport === 'streamable-http' || (spec.transport === undefined && Boolean(spec.url))
-      ? 'streamable-http'
-      : 'stdio'
+    const transport: McpRowDraft['transport'] = spec.transport === 'sse'
+      ? 'sse'
+      : spec.transport === 'streamable-http' || (spec.transport === undefined && Boolean(spec.url))
+        ? 'streamable-http'
+        : 'stdio'
     return {
       rowKey: `mcp-${name}-${String(nextMcpRowSeq++)}`,
       name,
@@ -54,17 +57,24 @@ function specsToRows(map: Readonly<Record<string, LocalMcpServerSpec>>): McpRowD
 }
 
 /**
- * Render the Dual-Source Desktop Toolbox settings page.
+ * Render the Dual-Source Desktop Toolbox settings page or top-level panel body.
  * @param props - owner `close` callback and injected `api` + `t`.
- * @returns settings section element.
+ * @returns toolbox section element.
  */
 export function ToolboxSection(props: ToolboxSectionProps) {
   if (props.api === undefined || props.t === undefined) return null
-  return <ToolboxSectionInner api={props.api} t={props.t} />
+  return (
+    <ToolboxSectionInner
+      api={props.api}
+      t={props.t}
+      {...(props.close === undefined ? {} : { close: props.close })}
+      {...(props.onOpenPluginManager === undefined ? {} : { onOpenPluginManager: props.onOpenPluginManager })}
+    />
+  )
 }
 
-function ToolboxSectionInner({ api, t }: ToolboxSectionInjected) {
-  const [tab, setTab] = useState<ToolboxTab>('skills')
+function ToolboxSectionInner({ api, t, close, onOpenPluginManager }: ToolboxSectionInjected & { readonly close?: () => void }) {
+  const [tab, setTab] = useState<ToolboxTab>('bundled')
   const [snapshot, setSnapshot] = useState<ToolboxSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -238,7 +248,52 @@ function ToolboxSectionInner({ api, t }: ToolboxSectionInjected) {
       const res = await api.installPlugin(pluginPath.trim())
       if (res.ok) {
         setPluginPath('')
+        await refresh()
         setNotice({ kind: 'ok', text: t('common.saved') })
+      } else {
+        setNotice({ kind: 'err', text: res.error ?? t('common.requestFailed') })
+      }
+    } catch {
+      setNotice({ kind: 'err', text: t('common.requestFailed') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleToggleBundledPlugin(npmName: string, enabled: boolean) {
+    setBusy(true)
+    setNotice(null)
+    try {
+      const res = await api.toggleBundledPlugin(npmName, enabled)
+      if (res.ok && res.snapshot !== undefined) {
+        applySnapshot(res.snapshot)
+        setNotice({ kind: 'ok', text: t('toolbox.bundledToggleSaved') })
+      } else {
+        setNotice({ kind: 'err', text: res.error ?? t('common.requestFailed') })
+      }
+    } catch {
+      setNotice({ kind: 'err', text: t('common.requestFailed') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleMountHubMcp(serviceId: string) {
+    setBusy(true)
+    setNotice(null)
+    const previousCatalog = snapshot?.cloudCatalog ?? []
+    try {
+      const res = await api.mountHubMcp(serviceId)
+      if (res.ok && res.snapshot !== undefined) {
+        const fallbackSnapshot: ToolboxSnapshot = {
+          ...res.snapshot,
+          cloudCatalog: previousCatalog.map(item => (
+            item.id === serviceId ? { ...item, mcpMounted: true } : item
+          )),
+        }
+        const refreshed = await api.pullHubCatalog().catch(() => fallbackSnapshot)
+        applySnapshot(refreshed)
+        setNotice({ kind: 'ok', text: t('toolbox.cloudMcpMountedNotice') })
       } else {
         setNotice({ kind: 'err', text: res.error ?? t('common.requestFailed') })
       }
@@ -261,6 +316,18 @@ function ToolboxSectionInner({ api, t }: ToolboxSectionInjected) {
     }
   }
 
+  function handleSelectCloudTab() {
+    setTab('cloud')
+    if (snapshot !== null && snapshot.cloudHubConnected && snapshot.cloudCatalog.length === 0 && !busy) {
+      void handlePullCatalog()
+    }
+  }
+
+  function handleOpenPluginManager() {
+    close?.()
+    onOpenPluginManager?.()
+  }
+
   return (
     <section className={styles.page}>
       <header className={styles.header}>
@@ -275,6 +342,9 @@ function ToolboxSectionInner({ api, t }: ToolboxSectionInjected) {
       )}
 
       <div className={styles.tabs}>
+        <button type="button" className={tab === 'bundled' ? styles.tabActive : styles.tab} onClick={() => { setTab('bundled') }}>
+          {t('toolbox.tabBundled')}
+        </button>
         <button type="button" className={tab === 'skills' ? styles.tabActive : styles.tab} onClick={() => { setTab('skills') }}>
           {t('toolbox.tabSkills')}
         </button>
@@ -287,10 +357,65 @@ function ToolboxSectionInner({ api, t }: ToolboxSectionInjected) {
         <button type="button" className={tab === 'plugins' ? styles.tabActive : styles.tab} onClick={() => { setTab('plugins') }}>
           {t('toolbox.tabPlugins')}
         </button>
-        <button type="button" className={tab === 'cloud' ? styles.tabActive : styles.tab} onClick={() => { setTab('cloud') }}>
+        <button type="button" className={tab === 'cloud' ? styles.tabActive : styles.tab} onClick={handleSelectCloudTab}>
           {t('toolbox.tabCloud')}
         </button>
       </div>
+
+      {tab === 'bundled' && (
+        <div className={styles.card}>
+          <div className={styles.cardHeader}>
+            <span className={styles.subtitle}>{t('toolbox.bundledHint')}</span>
+            {onOpenPluginManager !== undefined && (
+              <button type="button" className={styles.button} onClick={handleOpenPluginManager}>
+                {t('toolbox.openPluginManager')}
+              </button>
+            )}
+          </div>
+          {loading && snapshot === null ? (
+            <p className={styles.empty}>{t('common.loading')}</p>
+          ) : (
+            <div className={styles.list}>
+              {(snapshot?.bundledPlugins ?? []).map(plugin => (
+                <div key={plugin.npmName} className={styles.row}>
+                  <div className={styles.rowMain}>
+                    <div className={styles.rowTitle}>
+                      <span>{plugin.title}</span>
+                      <span className={styles.badge}>
+                        {plugin.source === 'official'
+                          ? t('toolbox.bundledSourceOfficial')
+                          : t('toolbox.bundledSourceCommunity')}
+                      </span>
+                      <code className={styles.mono}>{plugin.version}</code>
+                      {plugin.enabled ? (
+                        <span className={`${styles.badge} ${styles.badgeAccent}`}>{t('common.enabled')}</span>
+                      ) : plugin.installed ? (
+                        <span className={styles.badge}>{t('common.disabled')}</span>
+                      ) : (
+                        <span className={styles.badge}>{t('toolbox.bundledNotInstalled')}</span>
+                      )}
+                    </div>
+                    {plugin.description !== '' && <div className={styles.subtitle}>{plugin.description}</div>}
+                    <div className={styles.metaRow}>
+                      <code className={styles.mono}>{plugin.npmName}</code>
+                    </div>
+                  </div>
+                  <div className={styles.rowActions}>
+                    <button
+                      type="button"
+                      className={plugin.enabled ? styles.button : styles.buttonPrimary}
+                      disabled={busy || (!plugin.enabled && !plugin.installed)}
+                      onClick={() => { void handleToggleBundledPlugin(plugin.npmName, !plugin.enabled) }}
+                    >
+                      {plugin.enabled ? t('toolbox.bundledDisableButton') : t('toolbox.bundledEnableButton')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {tab === 'skills' && (
         <div className={styles.card}>
@@ -400,6 +525,7 @@ function ToolboxSectionInner({ api, t }: ToolboxSectionInjected) {
                     >
                       <option value="stdio">{t('toolbox.mcpTransportStdio')}</option>
                       <option value="streamable-http">{t('toolbox.mcpTransportHttp')}</option>
+                      <option value="sse">{t('toolbox.mcpTransportSse')}</option>
                     </select>
                   </div>
                   <div className={styles.grid2}>
@@ -545,6 +671,9 @@ function ToolboxSectionInner({ api, t }: ToolboxSectionInjected) {
                 <button type="button" className={styles.buttonPrimary} disabled={busy} onClick={() => { void handlePullCatalog() }}>
                   {t('toolbox.cloudRefreshButton')}
                 </button>
+                <button type="button" className={styles.button} disabled={busy} onClick={() => { void handleMountHubMcp('combo') }}>
+                  {t('toolbox.cloudMountComboButton')}
+                </button>
               </div>
               {snapshot.cloudCatalogMessage !== undefined && (
                 <div role="alert" className={styles.statusErr}>{snapshot.cloudCatalogMessage}</div>
@@ -558,11 +687,32 @@ function ToolboxSectionInner({ api, t }: ToolboxSectionInjected) {
                       <div className={styles.rowMain}>
                         <div className={styles.rowTitle}>
                           <span>{item.title}</span>
-                          <span className={styles.badge}>{item.kind}</span>
+                          <span className={styles.badge}>{item.category ?? item.kind}</span>
+                          {item.status !== undefined && <span className={styles.badge}>{item.status}</span>}
                           <code className={styles.mono}>{item.version}</code>
+                          {item.mcpMounted === true && (
+                            <span className={`${styles.badge} ${styles.badgeAccent}`}>{t('toolbox.cloudMcpMountedBadge')}</span>
+                          )}
                         </div>
                         {item.description !== '' && <div className={styles.subtitle}>{item.description}</div>}
+                        {item.mcpTools !== undefined && item.mcpTools.length > 0 && (
+                          <div className={styles.metaRow}>
+                            <code className={styles.mono}>{item.mcpTools.join(', ')}</code>
+                          </div>
+                        )}
                       </div>
+                      {item.kind === 'mcp' && (
+                        <div className={styles.rowActions}>
+                          <button
+                            type="button"
+                            className={item.mcpMounted === true ? styles.button : styles.buttonPrimary}
+                            disabled={busy}
+                            onClick={() => { void handleMountHubMcp(item.id) }}
+                          >
+                            {item.mcpMounted === true ? t('toolbox.cloudMcpMountedBadge') : t('toolbox.cloudMountMcpButton')}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

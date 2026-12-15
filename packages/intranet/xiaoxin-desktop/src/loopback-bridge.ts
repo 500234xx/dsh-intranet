@@ -50,15 +50,40 @@ export interface LoopbackBridgeOptions {
 }
 
 /** Capability category resolved from `/api/open/v1/<prefix>/...`. */
-export type OpenGatewayCapability = 'ocr' | 'speech' | 'doc' | 'kb' | 'llm' | 'image' | 'general'
+export type OpenGatewayCapability =
+  | 'ocr'
+  | 'speech'
+  | 'doc'
+  | 'kb'
+  | 'llm'
+  | 'image'
+  | 'embedding'
+  | 'rerank'
+  | 'library'
+  | 'idp'
+  | 'directory'
+  | 'decision'
+  | 'collab'
+  | 'mcp'
+  | 'catalog'
+  | 'general'
 
 const CAPABILITY_LABELS: Readonly<Record<OpenGatewayCapability, string>> = {
   ocr: '文档与图像 OCR 识别',
-  speech: '语音识别（ASR）',
+  speech: '语音识别与合成（ASR/TTS）',
   doc: '文档与 OFD 格式转换',
   kb: '公司知识库检索',
   llm: '共享模型路由池',
-  image: '图像生成',
+  image: '图像生成与编辑',
+  embedding: '文本向量化（Embedding）',
+  rerank: '语义重排序（Rerank）',
+  library: '云端个人资料库',
+  idp: '实名人员名录（IDP）',
+  directory: '平台数字员工与技能目录',
+  decision: 'System-One 快速结构化决策',
+  collab: '协作能力接口',
+  mcp: 'Web 底座 Streamable-HTTP MCP',
+  catalog: '开放能力目录',
   general: '开放能力网关',
 }
 
@@ -69,14 +94,74 @@ const CAPABILITY_LABELS: Readonly<Record<OpenGatewayCapability, string>> = {
  */
 export function classifyOpenGatewayCapability(pathname: string): OpenGatewayCapability {
   const rest = pathname.replace(/^\/api\/open\/v1\/?/u, '')
-  const head = rest.split('/')[0]?.toLowerCase() ?? ''
+  const segments = rest.split('/').filter(Boolean)
+  const head = segments[0]?.toLowerCase() ?? ''
+  if (head === 'mcp' || segments.at(-1)?.toLowerCase() === 'mcp') return 'mcp'
+  if (head === 'catalog') return 'catalog'
   if (head === 'vision' || head === 'ocr') return 'ocr'
   if (head === 'speech' || head === 'asr' || head === 'tts') return 'speech'
   if (head === 'doc' || head === 'convert') return 'doc'
   if (head === 'kb' || head === 'knowledge') return 'kb'
   if (head === 'llm') return 'llm'
   if (head === 'image' || head === 'images') return 'image'
+  if (head === 'embedding' || head === 'embeddings') return 'embedding'
+  if (head === 'rerank') return 'rerank'
+  if (head === 'library') return 'library'
+  if (head === 'idp') return 'idp'
+  if (head === 'directory') return 'directory'
+  if (head === 'decision') return 'decision'
+  if (head === 'collab') return 'collab'
   return 'general'
+}
+
+/**
+ * Build ordered candidate Web hub Open-Gateway URLs supporting both `dsh-web-intranet`'s
+ * native `/services/platform/api/open/v1` mount and direct `/api/open/v1` reverse proxies.
+ * @param baseUrl - user-supplied Web hub base URL.
+ * @param openSubpath - subpath starting with `/` after `/api/open/v1` (e.g. `/catalog` or `/llm/v1/models`).
+ * @param preferredPrefix - previously negotiated prefix (`'/services/platform'` or `''`), if known.
+ * @returns ordered candidate descriptors with their normalized prefix.
+ */
+export function buildHubOpenApiCandidates(
+  baseUrl: string,
+  openSubpath: string,
+  preferredPrefix?: string,
+): readonly [{ readonly url: string; readonly prefix: string }, ...Array<{ readonly url: string; readonly prefix: string }>] {
+  const trimmed = baseUrl.trim().replace(/\/+$/u, '')
+  const suffix = openSubpath === '' ? '' : (openSubpath.startsWith('/') ? openSubpath : `/${openSubpath}`)
+  if (/\/api\/open\/v1$/iu.test(trimmed)) {
+    const baseWithoutOpen = trimmed.replace(/\/api\/open\/v1$/iu, '')
+    const prefix = /\/services\/platform$/iu.test(baseWithoutOpen) ? '/services/platform' : ''
+    return [{ url: `${trimmed}${suffix}`, prefix }]
+  }
+  if (/\/services\/platform$/iu.test(trimmed)) {
+    return [{ url: `${trimmed}/api/open/v1${suffix}`, prefix: '/services/platform' }]
+  }
+  const firstPrefix = preferredPrefix === '' ? '' : '/services/platform'
+  const secondPrefix = preferredPrefix === '' ? '/services/platform' : ''
+  return [
+    { url: `${trimmed}${firstPrefix}/api/open/v1${suffix}`, prefix: firstPrefix },
+    { url: `${trimmed}${secondPrefix}/api/open/v1${suffix}`, prefix: secondPrefix },
+  ]
+}
+
+/**
+ * Resolve one concrete Web hub Open-Gateway URL for loopback forwarding.
+ * @param baseUrl - configured Web hub base URL.
+ * @param pathname - incoming loopback pathname (`/api/open/v1/...`).
+ * @param search - raw query string including leading `?`, or empty string.
+ * @param openApiPrefix - negotiated hub prefix (`'/services/platform'` or `''`), if known.
+ * @returns target HTTP(S) URL.
+ */
+export function resolveHubOpenApiUrl(
+  baseUrl: string,
+  pathname: string,
+  search = '',
+  openApiPrefix?: string,
+): URL {
+  const subpath = pathname.replace(/^\/api\/open\/v1/u, '')
+  const candidates = buildHubOpenApiCandidates(baseUrl, subpath, openApiPrefix ?? '')
+  return new URL(`${candidates[0].url}${search}`)
 }
 
 /**
@@ -286,83 +371,109 @@ export async function probeCloudHub(
     return { ok: false, latencyMs: 0, message: '请填写从渝电小信 Web 端获取的 ak-* 访问密钥' }
   }
 
-  const modelsUrl = `${normalized}/api/open/v1/llm/v1/models`
+  const candidates = buildHubOpenApiCandidates(normalized, '/llm/v1/models')
   const authHeader = /^(?:bearer|token)\s+/iu.test(token) ? token : `Bearer ${token}`
+  let lastUrl = candidates[0].url
   try {
-    const response = await fetchImpl(modelsUrl, {
-      method: 'GET',
-      headers: {
-        accept: 'application/json',
-        authorization: authHeader,
-      },
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-    const latencyMs = Math.round(performance.now() - started)
-    const rawText = await response.text().catch(() => '')
-    if (!response.ok) {
+    let lastFailure: ProbeResult | undefined
+    for (const [index, candidate] of candidates.entries()) {
+      lastUrl = candidate.url
+      const res = await fetchImpl(candidate.url, {
+        method: 'GET',
+        headers: {
+          accept: 'application/json',
+          authorization: authHeader,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      const rawText = await res.text().catch(() => '')
+      const latencyMs = Math.round(performance.now() - started)
+
+      if (!res.ok) {
+        lastFailure = {
+          ok: false,
+          status: res.status,
+          latencyMs,
+          targetUrl: lastUrl,
+          message: rawText.trim() !== ''
+            ? `底座鉴权或接口失败（HTTP ${String(res.status)}）：${rawText.trim().slice(0, 200)}`
+            : `底座返回 HTTP ${String(res.status)}`,
+        }
+        // Auth errors (401/403) prove the endpoint exists; fail immediately without retrying alternate prefix.
+        if (res.status === 401 || res.status === 403 || index === candidates.length - 1) {
+          return lastFailure
+        }
+        continue
+      }
+
+      let parsedJson: unknown
+      try {
+        parsedJson = JSON.parse(rawText)
+      } catch {
+        const snippet = rawText.trim().slice(0, 120)
+        lastFailure = {
+          ok: false,
+          status: res.status,
+          latencyMs,
+          targetUrl: lastUrl,
+          message: `底座返回了非 JSON 响应（可能被网关/SSO 登录页拦截）：${snippet}`,
+        }
+        if (index === candidates.length - 1) return lastFailure
+        continue
+      }
+
+      const rawList = typeof parsedJson === 'object' && parsedJson !== null && 'data' in parsedJson
+        ? (parsedJson as { data?: unknown }).data
+        : undefined
+      if (!Array.isArray(rawList)) {
+        lastFailure = {
+          ok: false,
+          status: res.status,
+          latencyMs,
+          targetUrl: lastUrl,
+          message: '底座模型列表响应缺少 data 数组，请确认地址指向渝电小信 Web 底座',
+        }
+        if (index === candidates.length - 1) return lastFailure
+        continue
+      }
+
+      const models = rawList
+        .map(entry => (typeof entry === 'object' && entry !== null && 'id' in entry && typeof (entry as { id?: unknown }).id === 'string'
+          ? (entry as { id: string }).id.trim()
+          : ''))
+        .filter(id => id !== '')
+      if (models.length === 0) {
+        return {
+          ok: false,
+          status: res.status,
+          latencyMs,
+          targetUrl: lastUrl,
+          message: '底座未返回任何可用逻辑模型档位，请检查 Web 端密钥权限或模型池配置',
+        }
+      }
+
       return {
-        ok: false,
-        status: response.status,
+        ok: true,
+        status: res.status,
         latencyMs,
-        targetUrl: modelsUrl,
-        message: rawText.trim() !== ''
-          ? `底座鉴权或接口失败（HTTP ${String(response.status)}）：${rawText.trim().slice(0, 200)}`
-          : `底座返回 HTTP ${String(response.status)}`,
+        targetUrl: lastUrl,
+        models,
+        openApiPrefix: candidate.prefix,
+        message: `已单向连通渝电小信底座，同步 ${String(models.length)} 个共享模型档位（${String(latencyMs)} ms）`,
       }
     }
-    let parsedJson: unknown
-    try {
-      parsedJson = JSON.parse(rawText)
-    } catch {
-      const snippet = rawText.trim().slice(0, 120)
-      return {
-        ok: false,
-        status: response.status,
-        latencyMs,
-        targetUrl: modelsUrl,
-        message: `底座返回了非 JSON 响应（可能被网关/SSO 登录页拦截）：${snippet}`,
-      }
-    }
-    const rawList = typeof parsedJson === 'object' && parsedJson !== null && 'data' in parsedJson
-      ? (parsedJson as { data?: unknown }).data
-      : undefined
-    if (!Array.isArray(rawList)) {
-      return {
-        ok: false,
-        status: response.status,
-        latencyMs,
-        targetUrl: modelsUrl,
-        message: '底座模型列表响应缺少 data 数组，请确认地址指向渝电小信 Web 底座',
-      }
-    }
-    const models = rawList
-      .map(entry => (typeof entry === 'object' && entry !== null && 'id' in entry && typeof (entry as { id?: unknown }).id === 'string'
-        ? (entry as { id: string }).id.trim()
-        : ''))
-      .filter(id => id !== '')
-    if (models.length === 0) {
-      return {
-        ok: false,
-        status: response.status,
-        latencyMs,
-        targetUrl: modelsUrl,
-        message: '底座未返回任何可用逻辑模型档位，请检查 Web 端密钥权限或模型池配置',
-      }
-    }
-    return {
-      ok: true,
-      status: response.status,
-      latencyMs,
-      targetUrl: modelsUrl,
-      models,
-      message: `已单向连通渝电小信底座，同步 ${String(models.length)} 个共享模型档位（${String(latencyMs)} ms）`,
+    return lastFailure ?? {
+      ok: false,
+      latencyMs: Math.round(performance.now() - started),
+      targetUrl: lastUrl,
+      message: '底座探活未命中可用的开放能力网关路径',
     }
   } catch (error) {
     const latencyMs = Math.round(performance.now() - started)
     return {
       ok: false,
       latencyMs,
-      targetUrl: modelsUrl,
+      targetUrl: lastUrl,
       message: `无法连接渝电小信底座：${error instanceof Error ? error.message : String(error)}`,
     }
   }
@@ -730,8 +841,7 @@ export class XiaoxinLoopbackBridge {
     // 2. Otherwise fall back to unidirectional outbound Web hub if connected.
     const hub = config.cloudHub
     if (hub.enabled && hub.baseUrl.trim() !== '') {
-      const hubBase = hub.baseUrl.trim().replace(/\/+$/u, '')
-      const target = new URL(`${hubBase}${pathname}${search}`)
+      const target = resolveHubOpenApiUrl(hub.baseUrl, pathname, search, hub.openApiPrefix)
       const token = await this.options.resolveSecret(hub.apiKeyRef)
       if (!token?.trim()) {
         writeJson(res, 503, {
